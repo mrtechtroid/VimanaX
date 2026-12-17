@@ -11,7 +11,7 @@ export class Coach {
   init(e) {
     this.e = e; const dock = document.getElementById('dock'), el = this.el = document.createElement('div');
     el.id = 'coach'; el.className = 'glass'; el.hidden = true; el.setAttribute('role', 'status'); el.innerHTML = '<span></span><button class="x" type="button" aria-label="Hide flight tips">\u00d7</button>';
-    dock.insertBefore(el, document.getElementById('pfd')); this.txt = el.firstChild;
+    dock.appendChild(el); this.txt = el.firstChild;
     el.querySelector('.x').onclick = () => { e.settings.set('coach', false, true); e.bus.emit('hud:message', 'Flight tips off. Turn them back on in Menu, Controls'); };
     e.bus.on('aircraft:spawn', () => { this.reset(); this.show(null); });
   }

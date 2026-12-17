@@ -5,6 +5,7 @@
   "description": "Runtime has no build step (three.js via CDN import map). These dev dependencies are only for the headless tests in tests/.",
   "scripts": {
     "test": "node tests/flaps.mjs && node tests/collision.mjs && node --import ./tests/register.mjs tests/boot.mjs && node --import ./tests/register.mjs tests/walk.mjs && node --import ./tests/register.mjs tests/fleet.mjs && node --import ./tests/register.mjs tests/features.mjs",
+    "sw": "node tools/make-sw.mjs",
     "sim": "node tests/sim.mjs",
     "pfd": "node tests/pfd-render.mjs",
     "preview": "node tests/preview-light.mjs && node tests/preview-atlas.mjs && node tests/preview-cockpit.mjs && node tests/gauges-render.mjs",

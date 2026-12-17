@@ -1,6 +1,6 @@
 # VimanaX (browser, three.js, ES modules, no build step)
 
-Run: `python3 -m http.server 8000` then open http://localhost:8000 (needs internet for the three.js CDN).
+Run: `python3 -m http.server 8000` then open http://localhost:8000 (three.js and Draco are vendored; after one visit it works offline via `sw.js`, fonts included. Run `npm run sw` after editing shipped files).
 Controls: press Esc for the menu (Keys tab lists everything).
 
 ## Layout

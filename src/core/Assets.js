@@ -13,7 +13,7 @@ export class Assets {
   constructor(models = MODELS) { this.models = models; this.cache = {}; this.pending = {}; }
   init(e) {
     this.e = e; if (typeof document === 'undefined' || typeof Worker === 'undefined') return; // headless: stay on fallbacks
-    const draco = new DRACOLoader(); draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.6/');
+    const draco = new DRACOLoader(); draco.setDecoderPath(new URL('../../vendor/draco/', import.meta.url).href);
     this.loader = new GLTFLoader(); this.loader.setDRACOLoader(draco);
     for (const id of Object.keys(this.models)) if (!LAZY.has(id)) this.load(id);
   }

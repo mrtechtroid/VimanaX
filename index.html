@@ -10,8 +10,8 @@
 <script type="importmap">
 {
   "imports": {
-    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    "three": "./vendor/three/three.module.js",
+    "three/addons/": "./vendor/three/addons/"
   }
 }
 </script>
@@ -44,10 +44,10 @@ addEventListener('error', function (ev) {
       <div id="spFail" class="sp-fail">
         <b>VimanaX could not start</b>
         <p id="spFailMsg"></p>
-        <p>It needs WebGL and an internet connection to fetch three.js. Check that hardware acceleration is on, then reload.</p>
+        <p>It needs WebGL and its local files. Check that hardware acceleration is on, then reload.</p>
         <button type="button" onclick="location.reload()">Reload</button>
       </div>
     </div>
   </div>
 </div>
-</div><script type="module" src="src/main.js"></script></body></html>
+</div><script type="module" src="src/main.js"></script><script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(console.warn);</script></body></html>

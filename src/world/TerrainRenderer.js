@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { smooth, mix, hash2, mulberry32 } from './noise.js';
+import { terrainDetail, foliage, installHeightHaze } from './materials.js';
 
 const CH = 64;                       // grid cells per chunk side (LOD0)
 const LOD_DIST = [1900, 4300, 9500]; // chunk-distance thresholds for LOD1..3
@@ -34,16 +35,19 @@ void main(){
   // two wave layers scroll in opposite, wind-aligned directions so the surface never looks like a static texture
   vec3 n1 = texture2D(uWave, p / 62.0 + uWind * uTime * 0.0045).xyz * 2.0 - 1.0;
   vec3 n2 = texture2D(uWave, p / 27.0 - uWind.yx * uTime * 0.0031).xyz * 2.0 - 1.0;
-  vec3 N = normalize(vec3(n1.x + n2.x * 0.7, 2.2, n1.z + n2.z * 0.7));
+  float calm = 2.2 + length(uCam - vWorld) * 0.0012;
+  vec3 N = normalize(vec3(n1.x + n2.x * 0.7, calm, n1.z + n2.z * 0.7));
   float fres = 0.02 + 0.98 * pow(1.0 - max(dot(N, viewDir), 0.0), 5.0);
-  vec3 col = mix(uShallow, uDeep, depth);
-  col = mix(col, uSky, fres * 0.82);                                   // sky reflection grows at grazing angles
+  float sunUp = clamp(uSunDir.y * 2.0 + 0.15, 0.06, 1.0);
+  vec3 col = mix(uShallow, uDeep, 1.0 - exp(-max(below, 0.0) / 14.0)) * sunUp;
+  float ry = max(reflect(-viewDir, N).y, 0.0);
+  col = mix(col, mix(uFog, uSky * 0.75, sqrt(ry)), fres * 0.9);                                   // sky reflection grows at grazing angles
   vec3 H = normalize(uSunDir + viewDir);
   float gl = pow(max(dot(N, H), 0.0), 180.0) * 1.7 + pow(max(dot(N, H), 0.0), 18.0) * 0.12;
   col += uSunCol * gl;                                                 // sun glitter / specular path
   float wob = sin(p.x * 0.08 + uTime * 1.4) * sin(p.y * 0.061 - uTime * 1.1);
   float foam = smoothstep(0.38, 0.86, shore + wob * 0.16) * 0.6;
-  col = mix(col, uFoam, foam);                                         // animated foam along the real coastline
+  col = mix(col, uFoam * sunUp, foam);                                         // animated foam along the real coastline
   col = mix(col, uFog, clamp(length(uCam - vWorld) / uFogFar, 0.0, 1.0) * 0.8);
   gl_FragColor = vec4(col, clamp(uOpacity * (0.62 + 0.35 * fres) + foam * 0.25, 0.0, 1.0));
 }`;
@@ -79,7 +83,8 @@ export class TerrainRenderer {
   constructor(T, scene, opts = {}) {
     this.T = T; this.scene = scene; this.col = opts.colliders ?? null; this.group = new THREE.Group(); scene.add(this.group); this.n = Math.round(T.N / CH); this.chunks = new Map(); this.treeQueue = []; this.tick = 0; this.trees = opts.trees !== false;
     this.mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, map: detailTexture() });
-    this.buildWater(); this.buildTreeGeoms();
+    terrainDetail(this.mat); this.clock = { value: 0 };
+    installHeightHaze(); this.buildWater(); this.buildTreeGeoms();
   }
 
   /* ---------- colour ---------- */
@@ -171,12 +176,16 @@ export class TerrainRenderer {
 
   /* ---------- trees ---------- */
   buildTreeGeoms() {
-    const cone = (r, h, y, seg = 7) => { const g = new THREE.ConeGeometry(r, h, seg, 1, false); g.translate(0, y + h / 2, 0); return g; };
-    this.conifer = merge([new THREE.CylinderGeometry(0.35, 0.5, 3, 5).translate(0, 1.5, 0), cone(3.3, 7, 2.2), cone(2.5, 6, 6.2), cone(1.6, 5, 10)]);
-    this.broad = merge([new THREE.CylinderGeometry(0.4, 0.6, 4, 5).translate(0, 2, 0), new THREE.IcosahedronGeometry(3.6, 0).scale(1, 0.95, 1).translate(0, 7, 0), new THREE.IcosahedronGeometry(2.4, 0).translate(1.8, 5.4, 0.8)]);
+    // ragged crowns: vertices are pushed in and out by a position hash (so shared corners stay welded)
+    const ragged = (g, k) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), m = 1 + (hash2(Math.round(x * 10) + Math.round(y * 70), Math.round(z * 10), 9) - 0.5) * k; p.setXYZ(i, x * m, y, z * m); } g.computeVertexNormals(); return g; };
+    const tier = (r, h, y) => ragged(new THREE.ConeGeometry(r, h, 8, 1, true), 0.55).translate(0, y + h / 2, 0);
+    const clump = (r, x, y, z) => ragged(new THREE.IcosahedronGeometry(r, 0), 0.45).translate(x, y, z);
+    this.conifer = merge([new THREE.CylinderGeometry(0.3, 0.5, 4, 6).translate(0, 2, 0), tier(3.5, 6, 2), tier(2.8, 5.5, 5), tier(2, 5, 8), tier(1.2, 4, 11)]);
+    this.broad = merge([new THREE.CylinderGeometry(0.4, 0.65, 5, 6).translate(0, 2.5, 0), clump(3, 0, 7.6, 0), clump(2.2, 2, 6, 0.8), clump(2.3, -1.8, 6.3, -0.7), clump(2, -0.2, 6, 2)]);
     // two-tone: trunk is brown by baking per-vertex colours (y < 3 or 4 = trunk)
     for (const [g, ty] of [[this.conifer, 3], [this.broad, 4]]) { const p = g.attributes.position, c = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const trunk = p.getY(i) < ty && Math.hypot(p.getX(i), p.getZ(i)) < 0.7; c.set(trunk ? [0.30, 0.2, 0.12] : [1, 1, 1], i * 3); } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); }
-    this.treeMat = new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true, vertexColors: true });
+    this.treeMat = new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true, vertexColors: true, side: THREE.DoubleSide });
+    foliage(this.treeMat, this.clock);
   }
   addTrees(c) {
     const T = this.T, size = CH * T.cell, x0 = -T.half + c.cx * size, z0 = -T.half + c.cz * size, sp = 17, rnd = mulberry32(c.cx * 7919 + c.cz * 104729), con = [], brd = [], aps = T.cfg.airports;
@@ -246,7 +255,7 @@ export class TerrainRenderer {
   }
   /** Feed sun, sky, fog, camera and wind to the water shaders every frame. */
   animate(dt, e) {
-    const env = e?.env;
+    const env = e?.env; this.clock.value += dt;
     if (env) { // wet weather darkens and cools the whole landscape, not just the sky
       const wet = { clear: 0, cloudy: 0.35, overcast: 0.7, fog: 0.55 }[env.weather] ?? 0;
       this.mat.color.setRGB(1 - 0.17 * wet, 1 - 0.12 * wet, 1 - 0.07 * wet);

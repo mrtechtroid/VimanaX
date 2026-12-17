@@ -289,3 +289,15 @@ body.coarse #coach{font-size:12px;padding-left:12px}
 #dmg small{display:block;font-size:10.5px;color:var(--dim);margin-top:2px}
 body.compact #dmg{top:calc(160px + var(--st));width:84px;padding:5px}
 body.hud-min #dmg,body.hud-off #dmg,body.on-foot #dmg,body.in-vehicle #dmg{display:none}
+
+/* ---------- v0.7 layout: keep the aircraft clear ---------------------------------------------------- */
+#dock{top:calc(60px + var(--st));bottom:auto}
+#pfd{position:absolute;left:calc(12px + var(--sl));bottom:calc(210px + var(--sb));width:268px}
+#strip{display:none;justify-content:space-between;gap:8px;padding:5px 14px;border-radius:14px;pointer-events:none}
+#strip span{display:grid;grid-template-columns:auto auto;justify-content:center;align-items:baseline;column-gap:3px;min-width:54px}
+#strip small{grid-column:1/-1;font-size:10px;color:var(--dim);text-align:center}
+#strip b{font:700 17px var(--num)}#strip i{font:normal 10px var(--num);color:var(--dim)}
+body.compact #strip,body.coarse #strip{display:flex}
+body.compact #pfd,body.coarse #pfd{display:none}
+body.compact #dock,body.coarse #dock{width:clamp(270px,calc(100vw - 440px),340px)}
+body.on-foot #strip,body.in-vehicle #strip,body.cockpit-view #strip{display:none}

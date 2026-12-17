@@ -25,7 +25,7 @@ const TEMPLATE = `
   <div class="row"><label>Gear</label><div class="lamps"><i></i><i></i><i></i></div><b id="gearTxt" class="num"></b></div>
   <div id="chips"></div>
 </div>
-<div id="dock"><div id="alerts"></div><button id="prompt" class="glass" type="button" hidden><kbd>E</kbd><span></span></button><div id="footInfo" class="glass" hidden></div><div id="guide" hidden></div><canvas id="pfd"></canvas></div>`;
+<canvas id="pfd"></canvas><div id="dock"><div id="strip" class="glass"></div><div id="alerts"></div><button id="prompt" class="glass" type="button" hidden><kbd>E</kbd><span></span></button><div id="footInfo" class="glass" hidden></div><div id="guide" hidden></div></div>`;
 const cap = s => s[0].toUpperCase() + s.slice(1);
 const WARN = /destroy|damage|lost|separated|overspeed|cannot|over cargo|no vehicle|denied|stop the|first|empty|nothing/i;
 
@@ -143,7 +143,12 @@ export class HUD {
     else if (mode === 'vehicle' && e.cargo.driven) { const v = e.cargo.driven, sf = e.world.surfaceAt(v.pos.x, v.pos.z); this.set('footInfo', `${v.name} <b>${Math.round(Math.abs(v.speed) * U.speed[1])} ${U.speed[0]}</b><span>${sf.label}</span>`, 'innerHTML'); }
     // PFD
     const vs = a.vel.y, vsv = vs * vk;
-    this.pfd.draw({ pitch, roll, hdg, spd: V, spdUnit: sl, spdK: sk, gs: Math.hypot(a.vel.x, a.vel.z), alt, altUnit: al, altK: ak, agl, vs, vsText: `${vsv >= 0 ? '+' : '-'}${vl === 'm/s' ? Math.abs(vsv).toFixed(1) : Math.abs(Math.round(vsv))} ${vl}`,
+    // small screens get a one-line strip so the aircraft stays visible; the full PFD is neither shown nor drawn there
+    const cl = document.body.classList;
+    if (cl.contains('compact') || cl.contains('coarse')) {
+      const cell = (label, v, unit) => `<span><small>${label}</small><b>${v}</b><i>${unit}</i></span>`;
+      this.set('strip', cell('Speed', Math.round(V * sk), sl) + cell('Alt', Math.round(alt * ak), al) + cell('Hdg', String(Math.round(hdg) % 360).padStart(3, '0'), '\u00b0') + cell('Climb', vl === 'm/s' ? vsv.toFixed(1) : Math.round(vsv), vl), 'innerHTML');
+    } else this.pfd.draw({ pitch, roll, hdg, spd: V, spdUnit: sl, spdK: sk, gs: Math.hypot(a.vel.x, a.vel.z), alt, altUnit: al, altK: ak, agl, vs, vsText: `${vsv >= 0 ? '+' : '-'}${vl === 'm/s' ? Math.abs(vsv).toFixed(1) : Math.abs(Math.round(vsv))} ${vl}`,
       aoaFrac: Math.max(0, t.aoa) / f.aoaStall, bands: { vs0: sp.vs0, vs1: sp.vs1, vfeLast: sp.vfe[n - 1] === Infinity ? sp.vs1 * 2 : sp.vfe[n - 1], vfeCur: sp.vfe[cur] }, flapIdx: cur, brg: gd ? gd.brg : null, stall: al2.some(x => x[0] === 'Stall'), onGround: a.onGround, time: e.time });
   }
 }

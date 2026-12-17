@@ -151,3 +151,10 @@ Not done / to check next:
 - Look at ATR 42 and 737 cabins, door open/exit/board flow, Skylark mirrored door, co-pilot seat, Atlas after the edits, vehicle driving cameras.
 - `tests/fleet.mjs` "b738 survives the take-off run" already failed before this pass.
 - Headless screenshot tooling used: puppeteer-core + @sparticuz/chromium (SwiftShader); the harness blocks on slow frames, wait on `renderer.info.render.frame` rather than wall-clock. `tools/glb-nodes.mjs` dumps node bounds from Draco GLBs.
+
+## v0.7 (started): offline, world detail, hitboxes
+- Offline: `vendor/` + `sw.js` (cache-first; regenerate with `npm run sw` or browsers keep the old build). Needs https or localhost.
+- `world/materials.js`: terrain detail/rock/bump shader and swaying foliage. **Never run in a browser**; check shader compile, shimmer and phone frame time (trees now have far more triangles).
+- Aircraft hitbox = fuselage box + wing slab (`CollisionWorld`).
+- Already failing before this change: `walk.mjs` ramp entry, `fleet.mjs` light-prop take-off. Fix these first.
+- Still to do: textured buildings, moving road/sea traffic with colliders, momentum-based vehicle-to-vehicle response.
