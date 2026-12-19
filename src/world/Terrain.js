@@ -1,6 +1,11 @@
 import { makeNoise, smooth, mix, mulberry32, hash2 } from './noise.js';
+import { createWild } from './wild/generator.js';
+import { TileCache } from './wild/TileCache.js';
+
+const CHUNK_CELLS = 64;
 
 const D2R = Math.PI / 180;
+const TEMPERATE = Object.freeze({ arid: 0, cold: 0, tropic: 0 });
 
 /**
  * Finite, procedurally generated archipelago stored as a regular height grid (metres, sea level = 0).
@@ -12,6 +17,9 @@ export class Terrain {
     this.cfg = cfg; this.size = cfg.size; this.half = cfg.size / 2; this.N = cfg.grid || 1024; this.S = this.N + 1; this.cell = this.size / this.N;
     this.noise = makeNoise(cfg.seed ?? 1); this.H = new Float32Array(this.S * this.S); this.wet = new Uint8Array(this.S * this.S);
     this.lakes = []; this.rivers = []; this.towns = [];
+    // Endless seeded world beyond the core map (cfg.wild === false restores the old open ocean).
+    this.wild = cfg.wild === false ? null : createWild(cfg.wildSeed ?? cfg.seed ?? 1, this.half);
+    this.tiles = this.wild && new TileCache(this.wild.height, { cells: CHUNK_CELLS, cell: this.cell, origin: -this.half });
     if (opts.progressive) this.ready = this.buildProgressive(opts.yieldFn);
     else this.build();
   }
@@ -69,7 +77,25 @@ export class Terrain {
     const ix = fx | 0, iz = fz | 0, tx = fx - ix, tz = fz - iz, S = this.S, i = iz * S + ix;
     return (arr[i] * (1 - tx) + arr[i + 1] * tx) * (1 - tz) + (arr[i + S] * (1 - tx) + arr[i + S + 1] * tx) * tz;
   }
-  heightAt(x, z) { const v = this.bilinear(this.H, x, z); return v === null ? -70 : v; }
+  heightAt(x, z) { const v = this.bilinear(this.H, x, z); return v !== null ? v : this.tiles ? this.tiles.sample(x, z) : -70; }
+  /** Height at an integer lattice point; indices outside 0..N belong to the outer world. */
+  gridHeight(gi, gj) {
+    if (gi >= 0 && gj >= 0 && gi <= this.N && gj <= this.N) return this.H[gj * this.S + gi];
+    return this.tiles ? this.tiles.point(gi, gj) : -76;
+  }
+  /** Is (x, z) kept clear of plants and loose scenery: runways, towns, villages (core and generated)? */
+  cleared(x, z) {
+    for (const a of this.cfg.airports) if (Math.abs(a.x - x) < a.length && Math.abs(a.z - z) < a.length && Math.hypot(a.x - x, a.z - z) < a.length * 0.5 + 220) return true;
+    for (const t of this.towns) if (Math.hypot(t.x - x, t.z - z) < t.r * (0.55 + 0.4 * t.size)) return true;
+    if (this.wild && !this.inCore(x, z)) {
+      for (const a of this.wild.sites.near('airstrip', x, z, 1500)) if (Math.hypot(a.x - x, a.z - z) < a.length * 0.5 + 220) return true;
+      for (const t of this.wild.sites.near('village', x, z, 800)) if (Math.hypot(t.x - x, t.z - z) < t.r * (0.55 + 0.4 * t.size)) return true;
+    }
+    return false;
+  }
+  inCore(x, z) { return Math.abs(x) < this.half && Math.abs(z) < this.half; }
+  /** Climate weights at a point; the core map is temperate. */
+  climateAt(x, z, h) { return this.wild && !this.inCore(x, z) ? this.wild.climate(x, z, h) : TEMPERATE; }
   slopeAt(x, z) { const d = this.cell; const gx = (this.heightAt(x + d, z) - this.heightAt(x - d, z)) / (2 * d), gz = (this.heightAt(x, z + d) - this.heightAt(x, z - d)) / (2 * d); return Math.hypot(gx, gz); }
   /** Water surface height at a point: lake level inside lakes, else sea level 0. */
   waterLevelAt(x, z, h = this.heightAt(x, z)) { for (const l of this.lakes) if (Math.hypot(x - l.x, z - l.z) < l.r * 1.3 && h < l.level) return l.level; return 0; }
@@ -79,12 +105,12 @@ export class Terrain {
   /** 0..1 woodland density from noise, suppressed on steep, high, wet or sandy ground. */
   forestAt(x, z, h = this.heightAt(x, z), slope = this.slopeAt(x, z)) {
     if (h < 6 || this.nearRiver(x, z)) return 0;
-    const n = this.noise.fbm(x * 0.0016 + 11, z * 0.0016 - 7, 4) * 0.5 + 0.5;
+    const c = this.climateAt(x, z, h), n = this.noise.fbm(x * 0.0016 + 11, z * 0.0016 - 7, 4) * 0.5 + 0.5 + 0.08 * c.tropic + 0.07 * c.cold - 0.3 * c.arid;
     return smooth(0.42, 0.6, n) * (1 - smooth(0.45, 0.8, slope)) * (1 - smooth(520, 760, h)) * smooth(6, 20, h);
   }
   /** Farmland patchwork 0..1 on flat, low ground (fields are rotated 20deg cells). */
   fieldAt(x, z, h = this.heightAt(x, z), slope = this.slopeAt(x, z)) {
-    if (h < 5 || h > 90 || slope > 0.12) return 0;
+    if (h < 5 || h > 90 || slope > 0.12 || this.climateAt(x, z, h).arid > 0.3) return 0;
     return smooth(0.5, 0.62, this.noise.fbm(x * 0.0009 - 30, z * 0.0009 + 31, 3) * 0.5 + 0.5) * (1 - smooth(0.06, 0.12, slope));
   }
 
@@ -177,22 +203,26 @@ export class Terrain {
   surfaceId(x, z, h = this.heightAt(x, z), slope = this.slopeAt(x, z)) {
     if (h > 900 - 120 * slope && slope < 0.7) return 'snow';
     if (slope > 0.6 || h > 650) return 'rock';
+    if (this.climateAt(x, z, h).arid > 0.5) return 'sand';
     if (h < 3.2 || this.nearRiver(x, z)) return 'sand';
     if (this.fieldAt(x, z, h, slope) > 0.55 && hash2(Math.floor(x / 120), Math.floor(z / 120), 9) > 0.7) return 'dirt';
     return 'grass';
   }
 
   /** RGBA minimap raster (res x res) covering the whole map: bathymetry, hillshade, rivers. */
-  mapRaster(res = 768) {
-    const px = new Uint8ClampedArray(res * res * 4), step = this.size / res;
+  mapRaster(res = 768, x0 = -this.half, z0 = -this.half, span = this.size) {
+    const px = new Uint8ClampedArray(res * res * 4), step = span / res;
     for (let j = 0; j < res; j++) for (let i = 0; i < res; i++) {
-      const x = -this.half + (i + 0.5) * step, z = -this.half + (j + 0.5) * step, h = this.heightAt(x, z), o = (j * res + i) * 4;
+      const x = x0 + (i + 0.5) * step, z = z0 + (j + 0.5) * step, o = (j * res + i) * 4;
+      // outside the core, sample the generator directly: a map tile must not fill the physics tile cache
+      const at = (a, c) => (this.wild && !this.inCore(a, c) ? this.wild.height(a, c) : this.heightAt(a, c)), h = at(x, z);
       let r, g, b;
       if (h < 0 || this.waterLevelAt(x, z) > h) { const d = smooth(0, 45, -h); r = mix(70, 10, d); g = mix(150, 45, d); b = mix(175, 80, d); }
       else {
-        const sh = (this.heightAt(x - step, z - step) - this.heightAt(x + step, z + step)) * 0.012, hh = smooth(0, 800, h);
+        const sh = (at(x - step, z - step) - at(x + step, z + step)) * 0.012, hh = smooth(0, 800, h);
         if (h < 3) { r = 214; g = 200; b = 150; } else if (h > 760) { r = 240; g = 242; b = 244; } else if (h > 420) { const q = smooth(420, 760, h); r = mix(128, 205, q); g = mix(112, 200, q); b = mix(92, 196, q); } else { const q = smooth(0, 420, h); r = mix(104, 138, q); g = mix(150, 126, q); b = mix(78, 88, q); }
-        if (this.forestAt(x, z) > 0.5) { r *= 0.68; g *= 0.82; b *= 0.68; } if (this.nearRiver(x, z)) { r = 70; g = 140; b = 190; }
+        if (this.climateAt(x, z, h).arid > 0.5 && h >= 3 && h < 420) { r = 196; g = 164; b = 108; }
+        if (this.forestAt(x, z, h, 0.1) > 0.5) { r *= 0.68; g *= 0.82; b *= 0.68; } if (this.nearRiver(x, z)) { r = 70; g = 140; b = 190; }
         const k = 1 + Math.max(-0.35, Math.min(0.35, sh)); r *= k; g *= k; b *= k;
       }
       px[o] = r; px[o + 1] = g; px[o + 2] = b; px[o + 3] = 255;

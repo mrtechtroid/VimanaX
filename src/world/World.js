@@ -46,7 +46,7 @@ export class World {
   update(dt, e) {
     const cam = e.camera.position;
     const moving = e.walk?.mode === 'foot' ? e.walk : (e.cargo?.driven || e.aircraft?.player);
-    this.renderer.update(cam, false, 2, Infinity, moving?.vel || null); // autoload the area we are flying toward
+    this.renderer.update(cam, false, 2, undefined, moving?.vel || null); // autoload the area we are flying toward
     this.renderer.animate(dt, e);
     const w = e.env?.windVector?.(); // the returned vector is shared: sample once instead of once per airport
     const dark = e.env?.dark ?? 0;

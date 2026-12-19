@@ -7,7 +7,7 @@
  *   cyl  : vertical cylinder of radius r.
  * `kind` ('building' | 'tower' | 'tank' | 'tree') tells the damage model how unforgiving the object is.
  */
-const CELL = 32, OFF = 4096, STRIDE = 8192;
+const CELL = 32, OFF = 1 << 20, STRIDE = 1 << 21; // wide key range: the world is endless
 const cellKey = (ix, iz) => (ix + OFF) * STRIDE + (iz + OFF);
 const _probeHit = { nx: 0, ny: 0, nz: 0, pen: 0, item: null };
 

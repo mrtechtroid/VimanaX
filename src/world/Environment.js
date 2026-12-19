@@ -82,7 +82,7 @@ export class Environment {
     const W = WEATHER[this.weather], a = (this.hour - 6) / 12 * Math.PI, el = Math.sin(a), e = this.e;
     const hor = el > 0.25 ? DAY.clone() : el > 0 ? DUSK.clone().lerp(DAY, el / 0.25) : DUSK.clone().lerp(NIGHT, clamp(-el / 0.2, 0, 1)); hor.lerp(GREY.clone().multiplyScalar(clamp(el + 0.3, 0.05, 1)), W.over);
     const top = hor.clone().multiplyScalar(0.62).lerp(new THREE.Color(0x2358b0), 0.5 * clamp(el * 2, 0, 1) * (1 - W.over)); if (el < 0) top.lerp(NIGHT, clamp(-el / 0.15, 0, 1));
-    this.sky.copy(hor); this.night = clamp(-el * 6, 0, 1) * (1 - W.over * 0.7); this.fogBase = THREE.MathUtils.lerp(30000, 900, W.fog);
+    this.sky.copy(hor); this.night = clamp(-el * 6, 0, 1) * (1 - W.over * 0.7); this.fogBase = THREE.MathUtils.lerp(24000, 900, W.fog);
     e.scene.fog.color.copy(hor); e.scene.fog.far = this.fogBase;
     this.sunDir.set(Math.cos(a), Math.max(el, 0.02), 0.3).normalize(); this.sunColor.setHSL(0.1 - 0.055 * clamp(1 - el * 4, 0, 1), 0.9 - clamp(el * 3, 0, 0.8), clamp(0.5 + el * 0.4, 0.4, 0.95)); if (el < 0.02) this.sunColor.multiplyScalar(0.3); // (hue shifts redder as the sun nears the horizon)
     const u = this.skyMat.uniforms; u.uTop.value.copy(top); u.uHorizon.value.copy(hor); u.uSun.value.copy(this.sunDir); u.uSunCol.value.copy(this.sunColor); u.uNight.value = this.night; u.uSunVis.value = (1 - W.over * 0.85) * (el > -0.05 ? 1 : 0);
