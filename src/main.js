@@ -5,6 +5,7 @@ import { InputManager } from './input/InputManager.js';
 import { TouchControls } from './input/TouchControls.js';
 import { Environment } from './world/Environment.js';
 import { World } from './world/World.js';
+import { parseSeed } from './world/noise.js';
 import { FlightModel } from './physics/FlightModel.js';
 import { AircraftManager } from './aircraft/AircraftManager.js';
 import { PlayerController } from './aircraft/PlayerController.js';
@@ -29,15 +30,18 @@ import { Coach } from './ui/Coach.js';
 // Boot is staged: the start screen (static markup in index.html) is painted and ticked off between the heavy steps, so the page never sits on black.
 const engine = new Engine(document.getElementById('view'));
 bootStep('engine'); await bootYield();
+const settings = new Settings();
 engine
-  .use('settings', new Settings())
+  .use('settings', settings)
   .use('input', new InputManager())
   .use('assets', new Assets())
   .use('env', new Environment({ hour: 9, windSpeed: 4, windFrom: 270 }));
 bootStep('world'); await bootYield();
 // Generate the heightfield in batches (browser stays responsive and the splash shows real progress). Headless tests keep the synchronous path.
 const progressive = !/jsdom/i.test(navigator.userAgent);
-const world = new World(worldConfig, { progressive, yieldFn: async f => { bootProgress('world', f); await bootYield(); } });
+// ?seed=... in the address overrides the saved seed for this visit (a number, or any text)
+const urlSeed = new URLSearchParams(location.search).get('seed');
+const world = new World(worldConfig, { seed: urlSeed ? parseSeed(urlSeed) : settings.get('worldSeed'), wild: settings.get('endlessWorld'), progressive, yieldFn: async f => { bootProgress('world', f); await bootYield(); } });
 await world.ready;
 engine.use('world', world);
 bootStep('sky'); await bootYield();

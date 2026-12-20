@@ -38,3 +38,9 @@ export function makeNoise(seed) {
 }
 export const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 export const mix = (a, b, t) => a + (b - a) * t;
+
+/** World seed from user text: a plain integer is used as is, anything else is hashed (FNV-1a), so "mountains" is as good a seed as 42. */
+export function parseSeed(text) {
+  const t = String(text ?? '').trim(); if (/^-?\d{1,9}$/.test(t)) return +t | 0;
+  let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h | 0;
+}

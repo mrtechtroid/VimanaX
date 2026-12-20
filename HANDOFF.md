@@ -158,3 +158,30 @@ Not done / to check next:
 - Aircraft hitbox = fuselage box + wing slab (`CollisionWorld`).
 - Already failing before this change: `walk.mjs` ramp entry, `fleet.mjs` light-prop take-off. Fix these first.
 - Still to do: textured buildings, moving road/sea traffic with colliders, momentum-based vehicle-to-vehicle response.
+
+## v0.8: endless seeded world, vegetation, water, map (verified in headless Chromium + `tests/wild.mjs`)
+Seen in a real browser this time (headless Chromium via `@sparticuz/chromium` + `puppeteer-core`, installed outside the repo): terrain, water, forests, grass, villages, generated airstrips, the big map outside the core and the World menu. Not seen: a phone, a real GPU, night with the new windows, rain/fog with the new tree materials.
+
+**Endless world** (`src/world/wild/`)
+- `generator.js`: pure functions of (seed, x, z). The core map still ends in deep ocean (-76 m); outside it `ease()` fades the generated landform in over 6 km, so there is no seam (tested: step < 0.001 m). Continents/islands, ranges (ridged noise), warped-contour rivers, lake basins, climate weights `arid / cold / tropic` (always temperate on the core).
+- `sites.js`: one airstrip per 9 km cell and one village per 4.5 km cell, chosen from the seed. Footprints stay inside their cell, so point queries (`airstripAt`, `villageAt`, `grade`) are O(1). Terrain is graded flat under a strip inside `generator.height`, so physics, meshes and the map all agree.
+- `TileCache.js`: 64x64-cell height tiles on the core's lattice, LRU (480 tiles). `Terrain.heightAt` outside the core bilinearly samples the same numbers the chunk meshes use (tested to 1e-6). `Terrain.gridHeight(gi, gj)` is the lattice accessor; the chunk lattice is unbounded.
+- `WildSites.js`: streams generated airstrips (via the existing `buildAirport`, colliders captured with `Colliders.capture` so they can be removed) and villages (`Settlement.js`) around the viewer. An airstrip's record stays in `world.cfg.airports` once met so it can be spawned at by id (`wild:i:j`) and shows on the map. `World` copies the config, so worlds never share airport lists.
+- Seed: `?seed=` (number or any text, `parseSeed`), else the saved setting `worldSeed` (default 7). The World menu has Apply / Random / Nearest airstrip, an "Endless world" switch (off = old open ocean, after reload) and "Dense forests".
+- Chunk streaming (`TerrainRenderer.update`): square of `viewChunks` (11) around the camera, open-ocean chunks skipped (the floor plane at -77.5 covers them), at most 2 chunks / ~6 ms per call, eviction beyond R+2. Collision hash range widened.
+
+**Rendering**
+- `Water.js`: shared shader for sea, lakes and rivers. Depth comes from a camera-following bed mask (`WaterMask`, 512 px over 16 km, re-baked 12 rows a frame into a back buffer) so shorelines work anywhere. Beer-Lambert absorption, three wave layers scaled by wind, whitecaps, shoreline swell foam, tone-mapping includes so it matches the terrain.
+- `vegetation/`: `species.js` (oak, birch, pine, spruce, palm, cactus, shrub, rock; leaf-card crowns with outward normals, alpha-test leaf texture, `near` and `far` meshes), `placement.js` (pure, deterministic, biome-aware; far LOD is a strict subset of the near sites; a generator so it can be time-sliced), `Forest.js` (per-cell near/far InstancedMeshes sharing one instance buffer, so collision removal via `setMatrixAt` hides both; LOD0 chunks and sparse far-only LOD1 chunks), `GroundCover.js` (world-anchored grass tufts around the camera below 80 m AGL).
+- Plant placement runs about 2.5 ms a frame (`Forest.start/advance`); the meshes of a chunk are built in the frame it finishes.
+- `Settlement.js`: houses/towers with shader-drawn windows, doors, frames, storey lines and roof tiles (textured buildings, the old to-do), lit-window panels for night, road ribbons. Shared by the core towns (`Scenery`) and generated villages.
+- Biome ground colours (sand, tundra, jungle green) and a snow line that drops in the cold.
+
+**Map**: `MapUI` draws 6 km generated tiles (64 px, 8 rows per tick) outside the core, lists generated airstrips/villages near the view (snap-to for waypoints), and recentres on the aircraft when it leaves the core. `Terrain.mapRaster` takes a window and a row range.
+
+**Known gaps / next**
+- No floating origin: float32 jitter will show a few hundred km out. Rebasing needs every position consumer to cooperate.
+- Rocks have no colliders (trees, buildings, airport statics do). Villages have no link roads to airstrips. No rivers/lakes as separate water meshes outside the core (they are terrain below sea level; fine for the sea shader, but lakes cannot sit above sea level).
+- Water: sky reflection is a two-colour gradient, not the real sky/clouds. Cars/boats do not exist outside the core.
+- Vegetation cost is ~0.3-0.7M triangles in dense areas (more in the cold-biome test view before the far-forest was thinned). The "Dense forests" switch halves the near forest; nothing adapts automatically.
+- `walk.mjs` and `fleet.mjs` still fail exactly as before (ramp entry, light-prop take-off); `tests/wild.mjs` is in `npm test` after `boot.mjs`.

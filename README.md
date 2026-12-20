@@ -32,7 +32,7 @@ Auto flaps (default, key 4) picks takeoff / clean / approach / go-around flaps f
 Pressing F/V or choosing a flap setting in the menu switches to manual. Flap overspeed retracts flaps in both modes. Speeds derive from each aircraft's stall speed (`src/aircraft/FlapLogic.js`).
 
 ## Tests (headless, optional)
-`npm install` then `npm test` (flap schedule, full app boot, walking/world, fleet take-off, autopilot/rebinding/persistence in jsdom), `npm run sim` (takeoff physics), `npm run pfd` (renders the PFD to /tmp).
+`npm install` then `npm test` (flap schedule, full app boot, endless-world generation/streaming, walking/world, fleet take-off, autopilot/rebinding/persistence in jsdom), `npm run sim` (takeoff physics), `npm run pfd` (renders the PFD to /tmp).
 
 ## Mobile
 Open on a phone (landscape): virtual stick = pitch/roll, slider = throttle, buttons = yaw/brake/gear/flaps/camera; drag the empty view to look around, pinch to zoom; the menu button (top right) has everything else.
@@ -83,3 +83,6 @@ Start screen with a Fly button, rewritten touch controls (left-handed layout, fl
 - **Faster startup:** the heightfield is generated in batches with real splash progress instead of one ~1.3 s blocking pass; only the chunks around the spawn airport are built up front and the rest stream in automatically, biased toward the direction of travel; the soldier and vehicle GLBs are fetched on proximity (aircraft skins still load on spawn). Headless tests keep the synchronous construction path.
 - **Full-world collision:** statics (buildings, hangars, tower, tanks, trees, plus newly solid windsock masts, PAPI lamps, dock and buoys) now have radius-aware and swept queries; a rebuilt-per-frame dynamic body list makes aircraft, vehicles, crates and the walking pilot solid to each other. Walkers and driven vehicles resolve against both statics and dynamics, airdrops sweep against roofs, and fast/rotating airframe probes are sampled densely enough not to tunnel. Existing `aircraft:impact` events and damage zones are unchanged.
 - **Nothing here was run or seen in a browser.** Physics feel, spool constants, adaptive-resolution thresholds, streaming budgets, all shader compilation and UI changes still need a play-test.
+
+## v0.8: endless world
+The 24 km hand-made archipelago is now surrounded by a seeded, procedurally generated world (continents, ranges, rivers, lakes, desert/tundra/jungle, airstrips you can land on, villages). `?seed=mountains` (or any number) picks the seed; the World menu has Apply / Random / Nearest airstrip. New water shader, leaf-card trees, grass, textured buildings, and a map that follows you out of the core. Details and known gaps are in `HANDOFF.md` (v0.8).

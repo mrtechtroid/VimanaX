@@ -120,7 +120,7 @@ export class Environment {
       this.moonLight.target.position.copy(f); this.moonLight.position.copy(f).addScaledVector(this.moonDir, 500);
     }
     this.updateLanding(e);
-    if (this.dark !== this._dk) { this._dk = this.dark; e.world?.scenery?.setDark?.(this.dark); } // town windows
+    if (this.dark !== this._dk) { this._dk = this.dark; e.world?.scenery?.setDark?.(this.dark); e.world?.setDark?.(this.dark); } // town windows
     if (this.iblDirty > 0) { this.iblDirty -= dt; if (this.iblDirty <= 0) this.rebuildIBL(); }
     // clouds / ground haze can thicken the fog every frame (Clouds sets env.visibility 0..1).
     // Low ground hazes more than high air, and looking toward the sun warms the haze.

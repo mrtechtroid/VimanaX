@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { SPECIES, makeMaterials } from './species.js';
-import { plantsForChunk } from './placement.js';
+import { plantSteps } from './placement.js';
 import { foliage } from '../materials.js';
 
-const NEAR = 450, FAR_LOD1_STRIDE = 2, CELLS = 4;
+const NEAR = 450, FAR_LOD1_STRIDE = 3, CELLS = 4;
 const _M = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _c = new THREE.Color(), UP = new THREE.Vector3(0, 1, 0);
 const AUTUMN = new THREE.Color(1.5, 0.95, 0.5);
 
@@ -18,10 +18,20 @@ export class Forest {
     for (const m of [this.mats.bark, this.mats.leaf, this.mats.far]) foliage(m, clock);
   }
   species(id) { return this.cache[id] ??= SPECIES[id](); }
-  /** Build the plants for a chunk. Records everything it adds on `chunk.veg` so drop() can remove it. */
-  build(chunk, lod) {
+  /** Begin placing a chunk's plants; advance() spreads the work over frames and builds the meshes when placement is done. */
+  start(chunk, lod) { return { chunk, lod, gen: plantSteps(this.T, chunk.cx, chunk.cz, lod === 0 ? (this.level < 1 ? 2 : 1) : FAR_LOD1_STRIDE, this.exclude) }; }
+  /** Run a job for about `ms` milliseconds. Returns true when finished (built, or no longer wanted: `alive(chunk, lod)` false). */
+  advance(job, ms, alive) {
+    const t0 = performance.now();
+    for (;;) {
+      if (!alive(job.chunk, job.lod)) return true;
+      const r = job.gen.next(); if (r.done) { this.build(job.chunk, job.lod, r.value); return true; }
+      if (performance.now() - t0 > ms) return false;
+    }
+  }
+  /** Build the meshes for a chunk's plants. Records everything it adds on `chunk.veg` so drop() can remove it. */
+  build(chunk, lod, plants) {
     const T = this.T, size = 64 * T.cell, x0 = -T.half + chunk.cx * size, z0 = -T.half + chunk.cz * size, cs = size / CELLS;
-    const plants = plantsForChunk(T, chunk.cx, chunk.cz, lod === 0 ? (this.level < 1 ? 2 : 1) : FAR_LOD1_STRIDE, this.exclude);
     const veg = chunk.veg = { cells: [], solids: [] };
     for (const [id, a] of Object.entries(plants)) {
       const sp = this.species(id), bins = new Map(), cnt = a.length / 7;

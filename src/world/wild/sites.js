@@ -79,6 +79,7 @@ export function createSites({ seed, natural, climate, ease }) {
 
   /** All sites of one kind whose centre lies within `radius` of (x, z). */
   function near(kind, x, z, radius) {
+    if (!Number.isFinite(x + z + radius)) return []; // a NaN or Infinity position would otherwise loop forever
     const size = kind === 'airstrip' ? AIR_CELL : TOWN_CELL, get = kind === 'airstrip' ? airstrip : village, out = [];
     for (let j = Math.floor((z - radius) / size); j <= Math.floor((z + radius) / size); j++)
       for (let i = Math.floor((x - radius) / size); i <= Math.floor((x + radius) / size); i++) {
@@ -87,5 +88,7 @@ export function createSites({ seed, natural, climate, ease }) {
       }
     return out;
   }
-  return { airstrip, village, grade, near };
+  /** The one site whose cell contains (x, z): footprints never leave their cell, so this is all a point query needs. */
+  const airstripAt = (x, z) => airstrip(Math.floor(x / AIR_CELL), Math.floor(z / AIR_CELL)), villageAt = (x, z) => village(Math.floor(x / TOWN_CELL), Math.floor(z / TOWN_CELL));
+  return { airstrip, village, airstripAt, villageAt, grade, near };
 }

@@ -12,7 +12,9 @@ const cellKey = (ix, iz) => (ix + OFF) * STRIDE + (iz + OFF);
 const _probeHit = { nx: 0, ny: 0, nz: 0, pen: 0, item: null };
 
 export class Colliders {
-  constructor() { this.cells = new Map(); this.count = 0; }
+  constructor() { this.cells = new Map(); this.count = 0; this.rec = null; }
+  /** Run `fn` and return every collider it inserted, so a streamed-in group of statics can be removed again. */
+  capture(fn) { const prev = this.rec, list = this.rec = []; try { fn(); } finally { this.rec = prev; } return list; }
 
   /** Insert a prepared item into every cell its footprint touches. */
   _insert(it, x0, x1, z0, z1) {
@@ -20,7 +22,7 @@ export class Colliders {
     for (let iz = Math.floor(z0 / CELL); iz <= Math.floor(z1 / CELL); iz++) for (let ix = Math.floor(x0 / CELL); ix <= Math.floor(x1 / CELL); ix++) {
       const k = cellKey(ix, iz); let a = this.cells.get(k); if (!a) this.cells.set(k, a = []); a.push(it); it._keys.push(k);
     }
-    this.count++; return it;
+    this.count++; this.rec?.push(it); return it;
   }
   addBox({ x, z, c = 1, s = 0, hw, hl, y0, y1, kind = 'building' }) {
     const ex = Math.abs(c) * hw + Math.abs(s) * hl, ez = Math.abs(s) * hw + Math.abs(c) * hl;

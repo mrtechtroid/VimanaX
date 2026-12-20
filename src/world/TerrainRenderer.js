@@ -3,6 +3,7 @@ import { smooth, mix, hash2, mulberry32 } from './noise.js';
 import { terrainDetail, foliage, installHeightHaze } from './materials.js';
 import { Water } from './Water.js';
 import { Forest } from './vegetation/Forest.js';
+import { GroundCover } from './vegetation/GroundCover.js';
 
 const CH = 64;                       // grid cells per chunk side (LOD0)
 const LOD_DIST = [1900, 4300, 9500]; // chunk-distance thresholds for LOD1..3
@@ -15,6 +16,7 @@ const P = {
   beach: col(0xe3d7a9), wet: col(0xb9aa7c), grassA: col(0x6f9a43), grassB: col(0x8aa851), dry: col(0xa7a85a),
   forestA: col(0x2c5a2b), forestB: col(0x3b6a2f), pine: col(0x1f4a30), rock: col(0x7b7468), scree: col(0x948d82), snow: col(0xf3f6f8), mud: col(0x7c6a4c),
   wheat: col(0xcfb862), green: col(0x80ab48), plow: col(0x8a6a47), pale: col(0xb9c46f),
+  sandA: col(0xd2b87a), sandB: col(0xc39a62), tundraA: col(0x7d8764), tundraB: col(0x9a9a7c), lush: col(0x3f8f2c),
 };
 const FIELD = [P.wheat, P.green, P.plow, P.pale, P.green, P.wheat];
 const _c = new THREE.Color();
@@ -40,11 +42,12 @@ function merge(parts) {
 /** Streams terrain chunks around the camera with 4 LODs, plus sea, lakes, rivers and instanced forests near the viewer. */
 export class TerrainRenderer {
   constructor(T, scene, opts = {}) {
-    this.T = T; this.scene = scene; this.col = opts.colliders ?? null; this.group = new THREE.Group(); scene.add(this.group); this.n = Math.round(T.N / CH); this.chunks = new Map(); this.viewChunks = opts.viewChunks ?? 11; this.treeQueue = []; this.tick = 0; this.trees = opts.trees !== false;
+    this.T = T; this.scene = scene; this.col = opts.colliders ?? null; this.group = new THREE.Group(); scene.add(this.group); this.n = Math.round(T.N / CH); this.chunks = new Map(); this.viewChunks = opts.viewChunks ?? 11; this.treeQueue = []; this.job = null; this.tick = 0; this.trees = opts.trees !== false;
     this.mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, map: detailTexture() });
     terrainDetail(this.mat); this.clock = { value: 0 };
     installHeightHaze(); this.water = new Water(T, this.group);
     this.forest = new Forest(T, this.group, { colliders: this.col, clock: this.clock, exclude: (x, z) => T.cleared(x, z) });
+    this.cover = new GroundCover(T, this.group, this.clock);
   }
 
   /* ---------- colour ---------- */
@@ -58,6 +61,10 @@ export class TerrainRenderer {
     }
     const n = nz.fbm(x * 0.004, z * 0.004, 2) * 0.5 + 0.5, n2 = nz.n2(x * 0.03, z * 0.03) * 0.5 + 0.5, forest = T.forestAt(x, z, h, slope), field = T.fieldAt(x, z, h, slope);
     out.copy(P.grassA).lerp(P.grassB, n); out.lerp(P.dry, smooth(0.55, 0.9, n2) * 0.4 + smooth(120, 420, h) * 0.3);
+    const cl = T.climateAt(x, z, h); // generated world: desert, tundra and jungle ground colours (the core map is temperate)
+    if (cl.arid > 0.01) out.lerp(_c.copy(P.sandA).lerp(P.sandB, n2), Math.min(1, cl.arid * 1.15) * 0.95);
+    if (cl.cold > 0.01) out.lerp(_c.copy(P.tundraA).lerp(P.tundraB, n2), cl.cold * 0.85);
+    if (cl.tropic > 0.01) out.lerp(P.lush, cl.tropic * 0.6);
     if (field > 0.05) { const a = 0.35, ca = Math.cos(a), sa = Math.sin(a), u = Math.floor((x * ca - z * sa) / 85), v = Math.floor((x * sa + z * ca) / 110); _c.copy(FIELD[Math.floor(hash2(u, v, 5) * FIELD.length)]);
       const rows = 0.94 + 0.07 * (0.5 + 0.5 * Math.sin((x * sa + z * ca) * 0.36)); _c.multiplyScalar(rows); // faint crop rows break up the flat colour patches
       out.lerp(_c, Math.min(1, field * 1.6) * 0.92); }
@@ -65,7 +72,7 @@ export class TerrainRenderer {
     if (T.nearRiver(x, z)) out.lerp(P.mud, 0.6);
     out.lerp(P.rock, smooth(0.38, 0.78, slope)); out.lerp(P.scree, smooth(560, 900, h + 60 * (n - 0.5)) * 0.8);
     if (slope > 0.35) out.multiplyScalar(1 + 0.035 * Math.sin(h * 0.11 + n * 5)); // rock strata banding on steep faces
-    out.lerp(P.snow, smooth(820, 980, h + 90 * (n2 - 0.5)) * (1 - smooth(0.7, 1.15, slope)));
+    out.lerp(P.snow, smooth(820, 980, h + 90 * (n2 - 0.5) + 520 * cl.cold) * (1 - smooth(0.7, 1.15, slope)));
     if (h < 3.4) out.lerp(P.beach, 1 - smooth(1.2, 3.4, h)); if (h < 1) out.lerp(P.wet, 1 - smooth(0.1, 1, h));
     return out;
   }
@@ -135,10 +142,14 @@ export class TerrainRenderer {
       if (cur !== lod) want.push({ cx, cz, lod, d: dd, new: cur === undefined });
     }
     want.sort((a, b) => (b.new - a.new) || (a.d - b.d));
-    let built = 0; for (const w of want) { if (!force && built >= budget) break; this.setChunk(w.cx, w.cz, w.lod); built++; }
+    let built = 0; const tc = performance.now(); for (const w of want) { if (!force && (built >= budget || (built > 0 && performance.now() - tc > 6))) break; this.setChunk(w.cx, w.cz, w.lod); built++; } // at most 2 chunks and ~6 ms a call
     if (!force && !(this.evictT = ((this.evictT || 0) + 1) % 8)) for (const [key, c] of this.chunks) if (Math.max(Math.abs(c.cx - ccx), Math.abs(c.cz - ccz)) > R + 2) this.dropChunk(key, c);
-    // forests: at most two chunks per frame normally, the whole queue when forced (start-up prime)
-    for (let k = force ? Infinity : 2; k > 0 && this.treeQueue.length; k--) { const c = this.treeQueue.shift(); if (this.chunks.get(ckey(c.cx, c.cz)) === c && c.lod <= 1 && !c.veg) this.forest.build(c, c.lod); }
+    // plants: placement is time-sliced (about 2.5 ms a frame), everything at once when forcing the start-up prime
+    const alive = (c, lod) => this.chunks.get(ckey(c.cx, c.cz)) === c && c.lod === lod && !c.veg, t0 = performance.now();
+    while (force || performance.now() - t0 < 3) {
+      if (!this.job) { const c = this.treeQueue.shift(); if (!c) break; if (!alive(c, c.lod)) continue; this.job = this.forest.start(c, c.lod); }
+      if (this.forest.advance(this.job, force ? Infinity : 2.5, alive)) this.job = null; else break;
+    }
   }
 
   /** Per-frame: weather tint on the land, then the water (sea plane, lakes, rivers) follows the camera. */
@@ -148,6 +159,6 @@ export class TerrainRenderer {
       const wet = { clear: 0, cloudy: 0.35, overcast: 0.7, fog: 0.55 }[env.weather] ?? 0;
       this.mat.color.setRGB(1 - 0.17 * wet, 1 - 0.12 * wet, 1 - 0.07 * wet);
     }
-    this.water.update(dt, e); this.forest.update(dt, e.camera.position);
+    this.water.update(dt, e); this.forest.update(dt, e.camera.position); this.cover.update(dt, e.camera.position);
   }
 }

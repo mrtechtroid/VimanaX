@@ -301,3 +301,5 @@ body.compact #strip,body.coarse #strip{display:flex}
 body.compact #pfd,body.coarse #pfd{display:none}
 body.compact #dock,body.coarse #dock{width:clamp(270px,calc(100vw - 440px),340px)}
 body.on-foot #strip,body.in-vehicle #strip,body.cockpit-view #strip{display:none}
+
+.seedrow input{grid-column:2;width:100%;box-sizing:border-box;padding:8px 10px;border-radius:10px;border:1px solid var(--line,rgba(200,230,240,.25));background:rgba(255,255,255,.06);color:inherit;font:14px var(--num)}.seedrow input:focus-visible{outline:2px solid var(--acc,#58d6ff)}

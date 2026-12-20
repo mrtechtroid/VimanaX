@@ -88,14 +88,18 @@ export class Terrain {
     for (const a of this.cfg.airports) if (Math.abs(a.x - x) < a.length && Math.abs(a.z - z) < a.length && Math.hypot(a.x - x, a.z - z) < a.length * 0.5 + 220) return true;
     for (const t of this.towns) if (Math.hypot(t.x - x, t.z - z) < t.r * (0.55 + 0.4 * t.size)) return true;
     if (this.wild && !this.inCore(x, z)) {
-      for (const a of this.wild.sites.near('airstrip', x, z, 1500)) if (Math.hypot(a.x - x, a.z - z) < a.length * 0.5 + 220) return true;
-      for (const t of this.wild.sites.near('village', x, z, 800)) if (Math.hypot(t.x - x, t.z - z) < t.r * (0.55 + 0.4 * t.size)) return true;
+      const a = this.wild.sites.airstripAt(x, z); if (a && Math.hypot(a.x - x, a.z - z) < a.length * 0.5 + 220) return true;
+      const t = this.wild.sites.villageAt(x, z); if (t && Math.hypot(t.x - x, t.z - z) < t.r * (0.55 + 0.4 * t.size)) return true;
     }
     return false;
   }
   inCore(x, z) { return Math.abs(x) < this.half && Math.abs(z) < this.half; }
   /** Climate weights at a point; the core map is temperate. */
-  climateAt(x, z, h) { return this.wild && !this.inCore(x, z) ? this.wild.climate(x, z, h) : TEMPERATE; }
+  climateAt(x, z, h) {
+    if (!this.wild || this.inCore(x, z)) return TEMPERATE;
+    const m = this._cm; if (m && m.x === x && m.z === z && m.h === h) return m.c; // colour, forest and field all ask for the same vertex in a row
+    const c = this.wild.climate(x, z, h); this._cm = { x, z, h, c }; return c;
+  }
   slopeAt(x, z) { const d = this.cell; const gx = (this.heightAt(x + d, z) - this.heightAt(x - d, z)) / (2 * d), gz = (this.heightAt(x, z + d) - this.heightAt(x, z - d)) / (2 * d); return Math.hypot(gx, gz); }
   /** Water surface height at a point: lake level inside lakes, else sea level 0. */
   waterLevelAt(x, z, h = this.heightAt(x, z)) { for (const l of this.lakes) if (Math.hypot(x - l.x, z - l.z) < l.r * 1.3 && h < l.level) return l.level; return 0; }
@@ -104,13 +108,13 @@ export class Terrain {
 
   /** 0..1 woodland density from noise, suppressed on steep, high, wet or sandy ground. */
   forestAt(x, z, h = this.heightAt(x, z), slope = this.slopeAt(x, z)) {
-    if (h < 6 || this.nearRiver(x, z)) return 0;
+    if (h < 6 || this.nearRiver(x, z) || this.cleared(x, z)) return 0; // no woods (or forest-coloured ground) on runways and in towns
     const c = this.climateAt(x, z, h), n = this.noise.fbm(x * 0.0016 + 11, z * 0.0016 - 7, 4) * 0.5 + 0.5 + 0.08 * c.tropic + 0.07 * c.cold - 0.3 * c.arid;
     return smooth(0.42, 0.6, n) * (1 - smooth(0.45, 0.8, slope)) * (1 - smooth(520, 760, h)) * smooth(6, 20, h);
   }
   /** Farmland patchwork 0..1 on flat, low ground (fields are rotated 20deg cells). */
   fieldAt(x, z, h = this.heightAt(x, z), slope = this.slopeAt(x, z)) {
-    if (h < 5 || h > 90 || slope > 0.12 || this.climateAt(x, z, h).arid > 0.3) return 0;
+    if (h < 5 || h > 90 || slope > 0.12 || this.climateAt(x, z, h).arid > 0.3 || this.climateAt(x, z, h).cold > 0.45) return 0;
     return smooth(0.5, 0.62, this.noise.fbm(x * 0.0009 - 30, z * 0.0009 + 31, 3) * 0.5 + 0.5) * (1 - smooth(0.06, 0.12, slope));
   }
 
@@ -210,9 +214,10 @@ export class Terrain {
   }
 
   /** RGBA minimap raster (res x res) covering the whole map: bathymetry, hillshade, rivers. */
-  mapRaster(res = 768, x0 = -this.half, z0 = -this.half, span = this.size) {
-    const px = new Uint8ClampedArray(res * res * 4), step = span / res;
-    for (let j = 0; j < res; j++) for (let i = 0; i < res; i++) {
+  /** RGBA map of the square [x0, x0 + span] x [z0, z0 + span]. Rows j0..j1 only, into `px` when given, so big tiles can be filled in slices. */
+  mapRaster(res = 768, x0 = -this.half, z0 = -this.half, span = this.size, j0 = 0, j1 = res, px = null) {
+    px ??= new Uint8ClampedArray(res * res * 4); const step = span / res;
+    for (let j = j0; j < j1; j++) for (let i = 0; i < res; i++) {
       const x = x0 + (i + 0.5) * step, z = z0 + (j + 0.5) * step, o = (j * res + i) * 4;
       // outside the core, sample the generator directly: a map tile must not fill the physics tile cache
       const at = (a, c) => (this.wild && !this.inCore(a, c) ? this.wild.height(a, c) : this.heightAt(a, c)), h = at(x, z);

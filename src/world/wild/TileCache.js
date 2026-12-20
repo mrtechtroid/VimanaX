@@ -4,10 +4,10 @@
  */
 export class TileCache {
   constructor(height, { cells = 64, cell, origin, limit = 480 }) {
-    Object.assign(this, { height, cells, cell, origin, limit }); this.tiles = new Map(); this.lastKey = null; this.last = null;
+    Object.assign(this, { height, cells, cell, origin, limit }); this.tiles = new Map(); this.lastKey = NaN; this.last = null;
   }
   tile(tx, tz) {
-    const key = `${tx},${tz}`;
+    const key = tx * 65536 + tz; // numeric key: this is called for every height query outside the core, so no string building
     if (key === this.lastKey) return this.last;
     let t = this.tiles.get(key);
     if (t) this.tiles.delete(key); // re-insert: Map order is the LRU order
@@ -22,7 +22,7 @@ export class TileCache {
   }
   /** Height at integer lattice point (gi, gj): from a cached tile if there is one, else computed directly (cheap for coarse LODs). */
   point(gi, gj) {
-    const n = this.cells, tx = Math.floor(gi / n), tz = Math.floor(gj / n), t = this.tiles.get(`${tx},${tz}`);
+    const n = this.cells, tx = Math.floor(gi / n), tz = Math.floor(gj / n), t = this.tiles.get(tx * 65536 + tz);
     return t ? t[(gj - tz * n) * (n + 1) + gi - tx * n] : this.height(this.origin + gi * this.cell, this.origin + gj * this.cell);
   }
   /** Bilinear height at a world position, building the tile if needed. */
