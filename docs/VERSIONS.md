@@ -273,3 +273,21 @@
 
 **Still to do:**
 - Textured buildings, moving road/sea traffic with colliders, momentum-based vehicle-to-vehicle response
+
+## v0.8 — Finish-up pass (partial, in progress)
+**Fixed:**
+- Ground yaw dynamics (`FlightModel.js`): steering was multiplied by `dt*8` (about 8x too weak, frame-rate dependent) and the weathervane ignored airspeed, so parked aircraft swung into the wind. Now a lagged yaw rate, tyre-resisted weathervane, parking-brake hold.
+- Skylark thrust curve retuned (ground roll about 280 m to 0.9 x vRef).
+- `fleet.mjs` never applied pitch (it wrote `input.state`, which InputManager overwrites). New `tests/pilot.mjs` scripted pilot feeds the real input path; the test now requires lift-off, centreline hold and a climb for every aircraft.
+- `walk.mjs` ramp-entry failure (parked Atlas weathervaning under the walker) and the scout/line-of-vehicles scenario.
+- `CollisionWorld` tagged crates `'supply'`, so the soft-crate handling never fired; now `'crate'`.
+
+**Added:**
+- `src/physics/Contacts.js`: pure oriented-box / circle contacts and a rigid impulse with friction.
+- Momentum-based vehicle collisions (`CollisionSystem.resolveVehicle`): vehicles, crates, aircraft hulls and walls; lateral slide, impact spin, damage that reduces top speed, smoke, `vehicle:impact` event + sound. Crates slide when shoved.
+- Tests: `contacts.mjs`, `vehicles.mjs` (both in `npm test`).
+
+**Unfinished (started, not working):**
+- `tests/boarding.mjs` + `tests/models.mjs`: headless door / board / co-pilot-seat flow for every aircraft. The Node-side Draco shim still fails (`__dirname` in the decoder glue). Not part of `npm test`.
+
+**Not started:** textured buildings, road/sea traffic, sample-based audio, gear on the jets, autopilot approach modes / leaving the seat in flight, seated pilot avatar, AI traffic and missions, SAR / AEW / tilt-wing aircraft.

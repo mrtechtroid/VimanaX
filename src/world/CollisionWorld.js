@@ -23,7 +23,7 @@ export class CollisionWorld {
     for (const it of e.cargo?.items || []) {
       if (it.state !== 'ground') continue; // bay cargo is inside the aircraft; airborne cargo is handled by its own sweep
       const veh = it.type === 'vehicle';
-      b.push({ owner: it, type: it.type, pos: it.pos, quat: it.quat, vel: it.vel,
+      b.push({ owner: it, type: veh ? 'vehicle' : 'crate', pos: it.pos, quat: it.quat, vel: it.vel,
         hw: veh ? it.def.halfWidth : 0.8, hl: veh ? it.def.length * 0.5 : 0.8, r: 0.8,
         y0: it.pos.y, y1: it.pos.y + (veh ? 2 : 1.4), mass: it.mass });
     }

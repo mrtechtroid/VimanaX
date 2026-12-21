@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CollisionWorld } from '../world/CollisionWorld.js';
+import { obbObb, obbCircle, impulse, inertiaBox, fwdOf } from '../physics/Contacts.js';
 
 const G = 9.81;
 const _p = new THREE.Vector3(), _s = new THREE.Vector3(), _ps = new THREE.Vector3(), _nB = new THREE.Vector3(), _t = new THREE.Vector3();
@@ -8,6 +9,12 @@ const _hit = { nx: 0, ny: 0, nz: 0, pen: 0, item: null };
 const _dynHit = { nx: 0, ny: 0, nz: 0, pen: 0, body: null };
 const _hit2 = { nx: 0, ny: 0, nz: 0, pen: 0, item: null };
 const _resolved = { x: 0, z: 0 };
+const _C = { nx: 0, nz: 0, pen: 0, cx: 0, cz: 0 };
+const IMMOVABLE = { x: 0, z: 0, vx: 0, vz: 0, w: 0, m: Infinity, I: Infinity };
+/** Planar motion state of a ground vehicle: velocity = forward * speed + lateral slide, plus the yaw rate left over from impacts. */
+const vehState = it => { const f = fwdOf(it.yaw); return { x: it.pos.x, z: it.pos.z, vx: f[0] * it.speed + (it.sx || 0), vz: f[1] * it.speed + (it.sz || 0), w: it.spin || 0, m: it.mass, I: inertiaBox(it.mass, it.def.halfWidth, it.def.length / 2) }; };
+const writeVeh = (it, B) => { const f = fwdOf(it.yaw), sp = B.vx * f[0] + B.vz * f[1]; it.speed = sp; it.sx = B.vx - f[0] * sp; it.sz = B.vz - f[1] * sp; it.spin = B.w; };
+const yawOfQuat = q => { _p.set(0, 0, -1).applyQuaternion(q); return Math.atan2(-_p.x, -_p.z); };
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0); // hides a knocked-down tree instance
 
 /**
@@ -120,13 +127,47 @@ export class CollisionSystem {
     return out;
   }
 
-  /** Same for a driven vehicle (larger radius); ground/water/ramp handling stays in CargoSystem. */
-  resolveVehicle(it, x, z, r, y0, y1) {
-    const out = _resolved; out.x = x; out.z = z;
-    const y = (y0 + y1) / 2, col = this.e.world?.colliders, v = it.vel;
-    if (col?.count && col.testRadius(x, y, z, r, v.x, v.y, v.z, _hit2)) { out.x += _hit2.nx * (_hit2.pen + 0.02); out.z += _hit2.nz * (_hit2.pen + 0.02); }
-    if (this.dyn.test(out.x, y, out.z, r, it, _dynHit, this.e.aircraft?.player)) { out.x += _dynHit.nx * (_dynHit.pen + 0.02); out.z += _dynHit.nz * (_dynHit.pen + 0.02); }
+  /**
+   * A ground vehicle moving to (x, z): returns the corrected position and changes the vehicle's (and the other body's) velocity with a
+   * mass-weighted impulse. Statics (walls, tanks, trees) are sampled with three circles along the hull; vehicles and aircraft hulls are
+   * oriented boxes; crates and walkers are circles. Hits spin the vehicle from the contact point and emit `vehicle:impact`.
+   */
+  resolveVehicle(it, x, z) {
+    const out = _resolved, V = it.def, hw = V.halfWidth, hl = V.length / 2, f = fwdOf(it.yaw), y = it.pos.y + 1, col = this.e.world?.colliders, me = vehState(it); out.x = x; out.z = z; me.x = x; me.z = z;
+    if (col?.count) for (const k of [-0.75, 0, 0.75]) { // rear, middle, front circle
+      const sx = out.x + f[0] * hl * k, sz = out.z + f[1] * hl * k;
+      if (!col.testRadius(sx, y, sz, hw * 0.9, me.vx, 0, me.vz, _hit2)) continue;
+      const nx = _hit2.nx, nz = _hit2.nz, close = -(me.vx * nx + me.vz * nz), kind = _hit2.item?.kind ?? 'static';
+      out.x += nx * (_hit2.pen + 0.02); out.z += nz * (_hit2.pen + 0.02); me.x = out.x; me.z = out.z;
+      const j = impulse(me, IMMOVABLE, nx, nz, sx - nx * hw * 0.9, sz - nz * hw * 0.9, V.restitution ?? 0.25, 0.3);
+      if (j > 0) this.vehicleHit(it, null, close, kind, sx - nx * hw * 0.9, sz - nz * hw * 0.9);
+    }
+    const player = this.e.aircraft?.player, A = { x: out.x, z: out.z, hw, hl, yaw: it.yaw };
+    for (const b of this.dyn.bodies) {
+      const o = b.owner; if (o === it || o === player || b.y0 > it.pos.y + 2.3 || b.y1 < it.pos.y - 0.1) continue;
+      A.x = out.x; A.z = out.z; let other = IMMOVABLE, hit = false, kind = b.type;
+      if (b.type === 'vehicle') { hit = obbObb(A, { x: b.pos.x, z: b.pos.z, hw: b.hw, hl: b.hl, yaw: o.yaw }, _C); if (hit) other = vehState(o); }
+      else if (b.type === 'aircraft') { const yaw = yawOfQuat(b.quat), off = b.oz || 0; hit = obbObb(A, { x: b.pos.x + Math.sin(yaw) * off, z: b.pos.z + Math.cos(yaw) * off, hw: b.hw, hl: b.hl, yaw }, _C); if (hit) other = { ...IMMOVABLE, vx: b.vel.x, vz: b.vel.z }; } // hulls are immovable to a car, but a taxiing one still strikes it
+      else { hit = obbCircle(A, { x: b.pos.x, z: b.pos.z, r: b.r || 0.8 }, _C); if (hit) other = { x: b.pos.x, z: b.pos.z, vx: b.vel?.x || 0, vz: b.vel?.z || 0, w: 0, m: b.mass || 80, I: inertiaBox(b.mass || 80, 0.6, 0.6) }; }
+      if (!hit) continue;
+      const mov = other.m < Infinity, share = mov ? other.m / (me.m + other.m) : 1, total = _C.pen + 0.01;
+      out.x += _C.nx * total * share; out.z += _C.nz * total * share; me.x = out.x; me.z = out.z;
+      if (mov) { const k = (1 - share) * total; if (b.type === 'walker') { /* the walker is pushed by its own resolver */ } else { o.pos.x -= _C.nx * k; o.pos.z -= _C.nz * k; other.x = o.pos.x; other.z = o.pos.z; } }
+      const close = -((me.vx - other.vx) * _C.nx + (me.vz - other.vz) * _C.nz);
+      if (impulse(me, other, _C.nx, _C.nz, _C.cx, _C.cz, V.restitution ?? 0.25, 0.3) > 0 && mov) {
+        if (b.type === 'vehicle') writeVeh(o, other); else if (b.type === 'crate') { o.vel.x = other.vx; o.vel.z = other.vz; } else if (b.type === 'walker') { o.vel.x = other.vx; o.vel.z = other.vz; }
+      }
+      if (close > 0) this.vehicleHit(it, b.type === 'vehicle' ? o : null, close, kind, _C.cx, _C.cz);
+    }
+    writeVeh(it, me);
     return out;
+  }
+
+  /** Bookkeeping for a vehicle-level impact: one event per vehicle every 0.3 s so scraping does not spam damage and sound. */
+  vehicleHit(it, other, speed, kind, cx, cz) {
+    if (speed < 1.2 || (it.hitCool || 0) > this.e.time) return; it.hitCool = this.e.time + 0.3; _p.set(cx, it.pos.y + 0.8, cz);
+    this.e.bus.emit('vehicle:impact', { it, other, speed, kind, point: _p.clone() });
+    if (other) other.hitCool = it.hitCool;
   }
 
   /** Swept test for falling cargo: lands on (or is destroyed by) roofs, vehicles and terrain objects. */

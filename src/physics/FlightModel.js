@@ -43,6 +43,7 @@ export class FlightModel {
     if (moving) _f.addScaledVector(vb, -dyn * S * cd / V);
     _f.applyQuaternion(q); _f.y -= ac.mass * G;
 
+    const wy0 = w.y; // yaw rate before this step's aerodynamic terms: on the ground the tyres/nosewheel take over yaw, so contact blends from here
     const d = f.damp; // body rates: x pitch(+nose up), y yaw(+nose left), z roll(+right wing up)
     w.x += (f.pitchPower * ac.eff.pitch * c.pitch * eff - f.pitchStab * (aoa - f.trimAoa) * effS - d.x * w.x) * dt;
     w.y += (-f.yawPower * ac.eff.yaw * c.yaw * eff - f.yawStab * beta * effS - d.y * w.y) * dt;
@@ -90,7 +91,10 @@ export class FlightModel {
       const dec = wheels ? f.rollMu * sf.roll * G + c.brake * f.brakeDecel * sf.brake : 0.5 * G * (sf.id === 'asphalt' ? 1 : 1.3); // belly slide if gear up
       ac.vel.addScaledVector(_fw, -Math.sign(vF) * Math.min(Math.abs(vF), dec * dt));
       // Nosewheel steering authority falls off with speed, like a real nosewheel; a crosswind weathervanes the nose into the wind.
-      w.y = (-c.yaw * f.steerRate * clamp(vF / 6, -1, 1) * (0.5 + 0.5 * sf.grip) / (1 + 0.006 * vF * vF) - f.yawStab * beta * 0.25 * sf.grip) * dt * 8;
+      // Target yaw rate = steering + weathervane. The weathervane scales with dynamic pressure (a parked aircraft barely feels a breeze), and the rate eases toward the target with a frame-rate independent lag (was `* dt * 8`, which made steering ~8x too weak and dependent on fps).
+      const held = c.brake > 0.5 && Math.abs(vF) < 2; // parking brake: a braked, stationary aircraft does not swing around in the breeze (and stays put under a walker)
+      const yawTarget = held ? 0 : -c.yaw * f.steerRate * clamp(vF / 6, -1, 1) * (0.5 + 0.5 * sf.grip) / (1 + 0.006 * vF * vF) - f.yawStab * beta * (f.groundVane ?? 0.05) * sf.grip * effS; // main-gear tyres resist weathervaning, so it is far weaker than in the air
+      w.y = wy0 + (yawTarget - wy0) * (1 - Math.exp(-dt * 8));
       _e.setFromQuaternion(q);
       _e.z *= 1 - Math.min(1, dt * 6);
       _e.x = clamp(_e.x, 0, f.maxGroundPitch);

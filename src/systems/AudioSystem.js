@@ -17,6 +17,7 @@ export class AudioSystem {
     e.bus.on('action', a => { if (a === 'mute') { const on = !this.on; e.settings.set('sound', on, true); e.bus.emit('hud:message', on ? 'Sound on' : 'Sound off'); } });
     e.bus.on('settings', ({ key, value }) => { if (key === 'sound') this.on = value; });
     e.bus.on('aircraft:impact', ({ speed = 5, kind = 'ground' }) => this.crash(speed, kind));
+    e.bus.on('vehicle:impact', ({ speed = 4, kind = 'vehicle' }) => this.crash(speed, kind));
     e.bus.on('sfx', name => this.sfx(name)); // footsteps (per surface), doors and the cargo ramp now make themselves heard
   }
   /** Short synthesised cue for the sfx events emitted by walking, doors and the cargo ramp. */

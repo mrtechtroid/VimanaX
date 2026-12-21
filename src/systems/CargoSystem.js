@@ -32,6 +32,7 @@ export class CargoSystem {
     this.e = e; const sp = e.world.spawnPoint(), r = sp.heading, fx = Math.sin(r), fz = -Math.cos(r), rx = Math.cos(r), rz = Math.sin(r);
     ['supply', 'supply', 'supply', 'scout', 'sport', 'truck'].forEach((t, i) => this.add(t, sp.pos.x + rx * 24 + fx * (14 + i * 9), sp.pos.z + rz * 24 + fz * (14 + i * 9), r));
     e.bus.on('action', a => this.act(a)); e.bus.on('assets:loaded', () => this.upgradeModels());
+    e.bus.on('vehicle:impact', ev => this.onImpact(ev));
     e.bus.on('aircraft:spawn', () => { // a respawned aircraft leaves no bay to sit in: put cargo back on the ground, not in mid-air
       for (const it of this.items) if (it.state === 'bay') { it.state = 'ground'; it.onDeck = null; it.speed = 0; it.vel.set(0, 0, 0); it.mesh.position.y = this.e.world.groundHeight(it.pos.x, it.pos.z); }
     });
@@ -39,7 +40,7 @@ export class CargoSystem {
   }
   add(type, x, z, heading = 0) {
     const veh = type !== 'supply', V = veh ? VEHICLES[type] : null, g = new THREE.Group(), body = veh ? procedural(type) : crate(), chute = chuteMesh(veh);
-    g.add(body, chute); const it = { type: veh ? 'vehicle' : 'supply', kind: type, name: V?.name ?? 'Supply crate', mesh: g, chute, body, mass: V?.mass ?? 500, state: 'ground', vel: new THREE.Vector3(), t: 0, speed: 0, yaw: -heading, pos: g.position, quat: g.quaternion, onDeck: null, slotZ: 0,
+    g.add(body, chute); const it = { type: veh ? 'vehicle' : 'supply', kind: type, name: V?.name ?? 'Supply crate', mesh: g, chute, body, mass: V?.mass ?? 500, state: 'ground', vel: new THREE.Vector3(), t: 0, speed: 0, sx: 0, sz: 0, spin: 0, dmg: 0, hitCool: 0, yaw: -heading, pos: g.position, quat: g.quaternion, onDeck: null, slotZ: 0,
       def: V ? { camera: { ...V.camera, eye: V.eye }, length: V.length, halfWidth: V.halfWidth, driverSide: V.driverSide } : { camera: { chaseDist: 8, chaseHeight: 3, eye: { x: 0, y: 1, z: 0 } }, length: 1.5, halfWidth: 0.7 }, wheelsSpin: 0 };
     g.position.set(x, this.e.world.groundHeight(x, z), z); g.quaternion.setFromAxisAngle(UP, it.yaw); this.e.scene.add(g); this.items.push(it); return it;
   }
@@ -81,20 +82,34 @@ export class CargoSystem {
     }
   }
   /** Drive-state update for one vehicle. */
+  /** Crates that have been shoved (by a vehicle or a wing) slide to a stop on the ground. */
+  slideCrate(it, dt, world) {
+    const v = it.vel, sp = Math.hypot(v.x, v.z); if (sp < 0.02) { v.x = v.z = 0; return; }
+    const k = Math.max(0, sp - 0.7 * G * dt) / sp; v.x *= k; v.z *= k; it.mesh.position.x += v.x * dt; it.mesh.position.z += v.z * dt;
+    if (world.isWater(it.mesh.position.x, it.mesh.position.z)) { it.mesh.position.x -= v.x * dt; it.mesh.position.z -= v.z * dt; v.x = v.z = 0; }
+  }
+  /** Vehicle-vs-world impact: wear (slower top speed, then smoke), a word for the driver, sparks and the crash sound. */
+  onImpact({ it, other, speed, point }) {
+    const e = this.e, hurt = (speed / 24) ** 2; it.dmg = Math.min(1, it.dmg + hurt); if (other) other.dmg = Math.min(1, other.dmg + hurt * (it.mass / (other.mass || 1000)) * 0.5);
+    if (speed > 3) e.fx?.burst('spark', point, Math.min(10, 2 + speed * 0.6), 5);
+    if (this.driven === it && speed > 2.5) e.bus.emit('hud:message', speed > 9 ? 'Heavy collision!' : 'Collision');
+    if (it.dmg > 0.7 && !it.smoking) it.smoking = true; // keeps smouldering (see update)
+  }
   drive(it, dt, s) {
-    const e = this.e, w = e.world, V = VEHICLES[it.kind], p = e.aircraft.player, sf = w.surfaceAt(it.pos.x, it.pos.z), top = V.top * Math.max(0.3, sf.veh), thr = this.driven === it ? -s.pitch : 0;
-    let target = thr > 0 ? thr * top : thr * top * 0.35, a = V.accel * (0.6 + 0.4 * sf.grip); const braking = (this.driven === it && s.brake > 0.5) || (target * it.speed < 0 && Math.abs(it.speed) > 0.5); if (braking) { a = 12 * sf.brake; if (s.brake > 0.5) target = 0; } else if (!thr) a = 2.5;
+    const e = this.e, w = e.world, V = VEHICLES[it.kind], p = e.aircraft.player, sf = w.surfaceAt(it.pos.x, it.pos.z), top = V.top * Math.max(0.3, sf.veh) * (1 - 0.5 * it.dmg), thr = this.driven === it ? -s.pitch : 0;
+    let target = thr > 0 ? thr * top : thr * top * 0.35, a = V.accel * (0.6 + 0.4 * sf.grip); const braking = (this.driven === it && s.brake > 0.5) || (target * it.speed < 0 && Math.abs(it.speed) > 0.5); if (braking) { a = 12 * sf.brake; if (s.brake > 0.5) target = 0; } else if (!thr) a = this.driven === it ? 2.5 : 6; // a parked vehicle that got shoved has its handbrake on
     it.speed += Math.sign(target - it.speed) * Math.min(Math.abs(target - it.speed), a * dt); const sp = it.speed;
-    const steer = this.driven === it ? -s.roll * V.steer * (1 - 0.6 * Math.min(1, Math.abs(sp) / top)) : 0; it.steer = steer; const wMax = (V.latG ?? 7) * sf.grip / Math.max(Math.abs(sp), 1), yr = THREE.MathUtils.clamp((sp / V.wheelbase) * Math.tan(steer), -wMax, wMax); it.yaw += yr * dt; // yaw rate limited by lateral grip (m/s^2 / speed)
-    let nx = it.pos.x - Math.sin(it.yaw) * sp * dt, nz = it.pos.z - Math.cos(it.yaw) * sp * dt, onDeck = null, y;
+    const steer = this.driven === it ? -s.roll * V.steer * (1 - 0.6 * Math.min(1, Math.abs(sp) / top)) : 0; it.steer = steer; const wMax = (V.latG ?? 7) * sf.grip / Math.max(Math.abs(sp), 1), yr = THREE.MathUtils.clamp((sp / V.wheelbase) * Math.tan(steer), -wMax, wMax); it.yaw += (yr + it.spin) * dt; it.spin *= Math.exp(-dt * (1.2 + 2.5 * sf.grip)); if (Math.abs(it.spin) < 0.01) it.spin = 0; // yaw rate limited by lateral grip (m/s^2 / speed); impact spin dies away as the tyres bite
+    const slide = Math.hypot(it.sx, it.sz); if (slide > 0) { const k = Math.max(0, slide - 0.8 * G * sf.grip * dt) / slide; it.sx *= k; it.sz *= k; if (slide < 0.05) it.sx = it.sz = 0; } // lateral skid scrubs off against the road
+    let nx = it.pos.x - Math.sin(it.yaw) * sp * dt + it.sx * dt, nz = it.pos.z - Math.cos(it.yaw) * sp * dt + it.sz * dt, onDeck = null, y;
     if (p && p.onGround && p.mesh) { _b.set(nx, 0, nz).sub(p.pos); _b.y = 0; _b.applyQuaternion(_iq.copy(p.quat).invert()); const hull = p.def.walk?.hull, A = p.mesh.userData.parts.rampAngles, hz = A?.hingeZ ?? 0, open = p.rampPos > 0.9;
       const corridor = A && open && Math.abs(_b.x) < 2.3 && _b.z > hz - 10;
       if (hull && !corridor) { const R2 = V.length * 0.5, px = hull.hx + V.halfWidth + 0.3 - Math.abs(_b.x), pz1 = _b.z - (hull.z0 - R2), pz2 = hull.z1 + R2 - _b.z; if (px > 0 && pz1 > 0 && pz2 > 0) { it.speed *= 0.2; nx = it.pos.x; nz = it.pos.z; } }
       else if (A) { const dy = deckY(p, _b.x, _b.z); if (dy != null) { onDeck = p; y = p.pos.y + dy; if (!open && _b.z > hz - V.length * 0.5 - 0.3) { it.speed *= 0.2; nx = it.pos.x; nz = it.pos.z; } } }
     }
     if (!onDeck && e.collision) { // buildings, hangars, trees, crates, other vehicles and other aircraft are solid to driven vehicles
-      const fix = e.collision.resolveVehicle(it, nx, nz, Math.max(V.halfWidth, 1), it.pos.y, it.pos.y + 2);
-      if (fix) { const dx = fix.x - it.pos.x, dz = fix.z - it.pos.z; if (Math.abs(dx) + Math.abs(dz) > Math.abs(nx - it.pos.x) + Math.abs(nz - it.pos.z) + 0.01) it.speed *= 0.3; nx = fix.x; nz = fix.z; }
+      const fix = e.collision.resolveVehicle(it, nx, nz); // momentum, spin and separation all happen in there now
+      if (fix) { nx = fix.x; nz = fix.z; }
     }
     if (w.isWater(nx, nz)) { it.speed *= 0.3; nx = it.pos.x; nz = it.pos.z; }
     it.pos.x = nx; it.pos.z = nz; it.onDeck = onDeck; y ??= w.groundHeight(nx, nz); it.pos.y += (y - it.pos.y) * Math.min(1, onDeck ? 1 : dt * 20);
@@ -129,8 +144,10 @@ export class CargoSystem {
         if (solidHit || m.position.y <= gy) { m.position.y = solidHit?.item ? solidHit.item.y1 : solidHit ? py : gy; it.chute.visible = false; if (it.vel.y < -14) { this.remove(it); continue; } it.state = 'ground'; it.vel.set(0, 0, 0); e.bus.emit('hud:message', 'Cargo landed'); }
       } else if (it.state === 'ground') {
         if (!it.onDeck) m.position.y = world.groundHeight(m.position.x, m.position.z); // parked crates and vehicles settle on the terrain
+        if (it.smoking) { it.smokeT = (it.smokeT || 0) - dt; if (it.smokeT <= 0) { it.smokeT = 0.3; _c.set(it.pos.x, it.pos.y + 1.2, it.pos.z); e.fx?.emit('smoke', _c); } } // badly damaged vehicles smoulder
+        if (it.type === 'supply') this.slideCrate(it, dt, world);
         if (it.type === 'vehicle') {
-          if (it === this.driven || Math.abs(it.speed) > 0.05) this.drive(it, dt, s);
+          if (it === this.driven || Math.abs(it.speed) > 0.05 || it.sx * it.sx + it.sz * it.sz > 0.01 || Math.abs(it.spin) > 0.02) this.drive(it, dt, s);
           const sp = it.speed, ws = it.body.userData.wheels; if (ws) for (const w of ws) w.rotation.x -= sp * dt / 0.36;
           it.body.userData.mixer?.update(Math.abs(sp) * dt * 0.7);
         }
