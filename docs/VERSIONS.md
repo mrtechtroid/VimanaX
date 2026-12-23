@@ -300,3 +300,10 @@
 - **Leaving the seat in flight** (`CabinSystem`, `WalkSystem.carry`): E in the air works on aircraft with a walkable cabin (Citation, 737, transport; not the light prop), only with the autopilot engaged and 400 m or more above the ground. The walker then lives in the aircraft's frame and is positioned after the physics step; the autopilot keeps flying with a centred stick, and the camera rides with the cabin. Doors stay shut. The pilot is put back in the seat automatically if the autopilot drops out or the aircraft descends below 150 m AGL; touching down with the walker aboard hands them back to the normal world-frame walk.
 - `tests/traffic.mjs` covers both (added to `npm test`). Run in jsdom only: not yet seen in a browser.
 - Still open from the v0.8.1 list: textured buildings (current facades are shader-drawn), sample-based audio, AI traffic/missions, SAR/AEW/tilt-wing aircraft.
+
+## v0.8.2 — Playable-game pass (in progress)
+**Portal readiness:** `src/config/platform.js`; no fullscreen controls or auto-fullscreen when embedded (or `?portal`); ` also opens/closes the menu; `?touch` is matched as a real parameter. CrazyGames SDK deliberately not integrated.
+**Interface:** crash dialog and landing report (`src/ui/FlightReport.js`, `landing.js`), collapsible systems detail, button sounds, 11 px minimum in the compact layout.
+**Menus:** title screen with equal Play / Free flight, pause screen, aircraft difficulty notes, seed under Advanced, `Menu.js` split into `src/ui/menu/`.
+**Missions:** five data-driven missions (`src/missions/`), stars, saved progress, unlocks, objective arrow. Airdrop mission not built.
+**Onboarding:** control picture on the title screen and in the first mission (current key lit), Skip button on tips, key labels follow the keyboard layout (`src/input/layout.js`).

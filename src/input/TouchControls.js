@@ -1,3 +1,4 @@
+import { forceTouch, toggleFullscreen } from '../config/platform.js';
 const el = (t, c, p, h = '') => { const e = document.createElement(t); e.className = c; if (h) e.innerHTML = h; p.appendChild(e); return e; };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /** Response curve for the stick: gentle near the centre (fine corrections), full authority at the rim. */
@@ -13,9 +14,9 @@ export class TouchControls {
   constructor() { this.ax = { pitch: 0, roll: 0 }; this.yl = 0; this.yr = 0; this.brk = 0; this.thr = null; this.page = 'main'; this.sig = ''; this.btns = []; this.sprint = false; }
   init(e) {
     this.e = e; const root = document.getElementById('hud'), S = e.settings;
-    this.coarse = matchMedia('(pointer: coarse)').matches || location.search.includes('touch');
+    this.coarse = matchMedia('(pointer: coarse)').matches || forceTouch();
     if (this.coarse) document.body.classList.add('coarse');
-    e.bus.on('action', a => { if (a === 'fullscreen') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); });
+    e.bus.on('action', a => { if (a === 'fullscreen') toggleFullscreen(); });
     e.input.sources.push(this);
     if (!this.coarse) return;
     root.addEventListener('contextmenu', ev => ev.preventDefault()); // long-press must never open the browser menu over the sticks

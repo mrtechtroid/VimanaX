@@ -36,7 +36,7 @@ Add `?touch` to the URL to force the mobile UI.
 8 autopilot, W/S pitch, A/D roll, Q/E yaw, Z/X throttle, Space brake, G gear,
 4 auto flaps, F/V manual flaps, O spoilers, R reverse, L strobes, B autobrake, J JATO,
 I ramp, K load/unload/airdrop, Enter drive nearest vehicle, P map, C camera, Tab aircraft, N livery, T time, M weather, [ ] Y wind, U units,
-0 sound, 1 tilt, 2 clear route, 3 fullscreen, 9 cycle HUD, Esc menu, Backspace reset, H keys
+0 sound, 1 tilt, 2 clear route, 3 fullscreen, 9 cycle HUD, Esc or ` menu, Backspace reset, H keys
 ```
 
 ## Camera

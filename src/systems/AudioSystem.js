@@ -13,6 +13,7 @@ export class AudioSystem {
     // A hidden tab or an app switch must go silent (requestAnimationFrame stops, so update() can no longer fade the engine out).
     document.addEventListener('visibilitychange', () => { if (!this.ctx) return; document.hidden ? this.ctx.suspend?.() : this.ctx.resume?.(); });
     // Browsers may auto-suspend the context (iOS after a call or lock); any later gesture brings it back.
+    document.addEventListener('click', ev => { if (ev.target.closest?.('#hud button, #menu button, #splash button') && !ev.target.closest('.tc')) e.bus.emit('sfx', 'click'); }, true);
     e.bus.on('audio:unlock', () => start());
     e.bus.on('action', a => { if (a === 'mute') { const on = !this.on; e.settings.set('sound', on, true); e.bus.emit('hud:message', on ? 'Sound on' : 'Sound off'); } });
     e.bus.on('settings', ({ key, value }) => { if (key === 'sound') this.on = value; });
@@ -20,8 +21,14 @@ export class AudioSystem {
     e.bus.on('vehicle:impact', ({ speed = 4, kind = 'vehicle' }) => this.crash(speed, kind));
     e.bus.on('sfx', name => this.sfx(name)); // footsteps (per surface), doors and the cargo ramp now make themselves heard
   }
+  /** Soft blip for interface buttons. */
+  click() {
+    if (!this.ctx || !this.on) return; const x = this.ctx, t = x.currentTime, o = x.createOscillator(), g = x.createGain();
+    o.frequency.value = 660; g.gain.setValueAtTime(0.05, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.06); o.connect(g); g.connect(x.destination); o.start(t); o.stop(t + 0.07);
+  }
   /** Short synthesised cue for the sfx events emitted by walking, doors and the cargo ramp. */
   sfx(name) {
+    if (name === 'click') return this.click();
     if (!this.ctx || !this.on || !this.noiseBuf) return;
     const x = this.ctx, t = x.currentTime, step = name.startsWith('step_'), kind = step ? name.slice(5) : name;
     const vol = (this.e.settings.get('volume') ?? 0.8) * (step ? 0.1 : 0.2);

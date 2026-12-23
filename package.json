@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Runtime has no build step (three.js via CDN import map). These dev dependencies are only for the headless tests in tests/.",
   "scripts": {
-    "test": "node tests/flaps.mjs && node tests/collision.mjs && node tests/contacts.mjs && node --import ./tests/register.mjs tests/boot.mjs && node --import ./tests/register.mjs tests/wild.mjs && node --import ./tests/register.mjs tests/walk.mjs && node --import ./tests/register.mjs tests/fleet.mjs && node --import ./tests/register.mjs tests/vehicles.mjs && node --import ./tests/register.mjs tests/features.mjs && node --import ./tests/register.mjs tests/traffic.mjs && node --import ./tests/register.mjs tests/jetgear.mjs && node --import ./tests/register.mjs tests/cabin.mjs",
+    "test": "node tests/flaps.mjs && node tests/collision.mjs && node tests/contacts.mjs && node --import ./tests/register.mjs tests/boot.mjs && node --import ./tests/register.mjs tests/wild.mjs && node --import ./tests/register.mjs tests/walk.mjs && node --import ./tests/register.mjs tests/fleet.mjs && node --import ./tests/register.mjs tests/vehicles.mjs && node --import ./tests/register.mjs tests/features.mjs && node --import ./tests/register.mjs tests/traffic.mjs && node --import ./tests/register.mjs tests/jetgear.mjs && node --import ./tests/register.mjs tests/cabin.mjs && node tests/platform.mjs && node tests/landing.mjs && node tests/missions.mjs && node tests/layout.mjs",
     "sw": "node tools/make-sw.mjs",
     "sim": "node tests/sim.mjs",
     "pfd": "node tests/pfd-render.mjs",
@@ -16,5 +16,5 @@
     "jsdom": "^24.0.0",
     "canvas": "^2.11.2"
   },
-  "version": "0.6.0"
+  "version": "0.8.2"
 }

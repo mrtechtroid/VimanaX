@@ -4,7 +4,7 @@ export class Settings {
   constructor() {
     this.v = { units: 'aviation', controlSensitivity: 1, autoFlaps: true, cameraSensitivity: 1, fov: 60, camRecenter: true, pauseOnMenu: true, sound: true, volume: 0.8, autoDoors: true, cameraShake: 1, cockpitHud: false, bindings: {},
       // v0.5 interface: touch layout, feedback, onboarding
-      touchLeft: false, touchFloat: true, touchScale: 1, touchOpacity: 0.9, haptics: true, coach: true, introSeen: false, fullscreenOnStart: true, keepAwake: true,
+      touchLeft: false, touchFloat: true, touchScale: 1, touchOpacity: 0.9, haptics: true, coach: true, hudDetail: false, missionStars: {}, introSeen: false, fullscreenOnStart: true, keepAwake: true,
       // v0.5 world: clock speed (game seconds per real second; 0 = paused) and filmic tone mapping
       timeScale: 0, toneMapping: true, adaptiveRes: true,
       // v0.6 world: seed of the endless generated world beyond the home archipelago, on/off (applies after reload), vegetation detail 1 = full, 0.5 = sparser

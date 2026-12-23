@@ -199,13 +199,13 @@ body.on-foot #pfd,body.on-foot #systems,body.in-vehicle #pfd,body.in-vehicle #sy
 /* ---------- compact layout (phones / short windows) --------------------------------------------------- */
 body.compact #topbar{gap:6px}
 body.compact #idPlate{padding:5px 10px;min-width:0}
-body.compact #acName{font-size:13px}body.compact #idPlate .sub{font-size:10px}
+body.compact #acName{font-size:13px}body.compact #idPlate .sub{font-size:11px}
 body.compact #envPlate{height:34px;gap:10px;padding:0 10px;font-size:11px}body.compact #wx{display:none}body.compact #clock{font-size:13px}
 body.compact #camBtn,body.compact #menuBtn{height:34px;border-radius:11px}body.compact #menuBtn{width:34px}body.compact #camBtn small{display:none}
 body.compact #toasts{top:calc(54px + var(--st))}body.compact .toast{font-size:12px;padding:5px 12px}
 body.compact #systems{top:calc(56px + var(--st));bottom:auto;width:196px;padding:8px 10px;gap:6px}
 body.compact #systems .row{grid-template-columns:40px 1fr auto;gap:6px}
-body.compact #systems .row.thr{display:none}
+body.coarse #systems .row.thr{display:none}
 body.compact #ladder{height:22px}body.compact #ladder span{line-height:20px;font-size:11px}
 body.compact #flapNote{margin-left:46px}
 body.compact #dock{width:clamp(180px,calc(100vw - 520px),300px)}
@@ -296,10 +296,55 @@ body.hud-min #dmg,body.hud-off #dmg,body.on-foot #dmg,body.in-vehicle #dmg{displ
 #strip{display:none;justify-content:space-between;gap:8px;padding:5px 14px;border-radius:14px;pointer-events:none}
 #strip span{display:grid;grid-template-columns:auto auto;justify-content:center;align-items:baseline;column-gap:3px;min-width:54px}
 #strip small{grid-column:1/-1;font-size:10px;color:var(--dim);text-align:center}
-#strip b{font:700 17px var(--num)}#strip i{font:normal 10px var(--num);color:var(--dim)}
+#strip b{font:700 17px var(--num)}#strip i{font:normal 11px var(--num);color:var(--dim)}
 body.compact #strip,body.coarse #strip{display:flex}
 body.compact #pfd,body.coarse #pfd{display:none}
 body.compact #dock,body.coarse #dock{width:clamp(270px,calc(100vw - 440px),340px)}
 body.on-foot #strip,body.in-vehicle #strip,body.cockpit-view #strip{display:none}
 
 .seedrow input{grid-column:2;width:100%;box-sizing:border-box;padding:8px 10px;border-radius:10px;border:1px solid var(--line,rgba(200,230,240,.25));background:rgba(255,255,255,.06);color:inherit;font:14px var(--num)}.seedrow input:focus-visible{outline:2px solid var(--acc,#58d6ff)}
+
+/* ---------- flight report + systems detail (v0.8.2) ------------------------------------------------ */
+#landCard,#crashCard{position:absolute;left:50%;transform:translateX(-50%);text-align:center;box-sizing:border-box;max-width:calc(100vw - 24px)}
+#landCard{top:22%;padding:10px 24px;display:grid;gap:2px}
+#landCard i{font:normal 24px var(--ui);color:var(--amber)}#landCard b{font-size:17px}#landCard span{color:var(--dim)}
+#crashCard{top:50%;transform:translate(-50%,-50%);width:340px;padding:20px;background:var(--glass-strong);border-color:var(--red);pointer-events:auto;z-index:5}
+#crashCard h2{margin:0 0 4px;font-size:22px}#crashCard p{margin:0 0 16px;color:var(--dim)}
+#crashCard div{display:flex;gap:8px}#crashCard button{flex:1;padding:12px;border-radius:10px;border:1px solid var(--line-2);background:transparent}
+#crashCard button:first-child{background:var(--cyan);color:var(--ink);font-weight:700}
+#landCard[hidden],#crashCard[hidden],body.crashed #alerts{display:none}
+#sysMore{background:transparent;border:0;padding:2px;color:var(--cyan);font-size:11px}
+body:not(.hud-detail) #flapNote,body:not(.hud-detail) #idPlate .sub,body:not(.hud-detail) #wx{display:none}
+
+/* ---------- title, pause, cards (v0.8.2) ----------------------------------------------------------- */
+#splash .sp-go small{display:block;font-size:11px;font-weight:400}
+#splash .sp-alt{flex-basis:100%;min-height:40px}
+.pause-list{display:grid;gap:8px;max-width:320px}
+.pause-list button{min-height:44px;border-radius:12px;border:1px solid var(--line-2);background:transparent}
+.pause-list button:first-child{background:var(--cyan);color:var(--ink);font-weight:700}
+#menu .fit{color:var(--cyan);font-size:11px}
+#menu summary{cursor:pointer;margin:16px 0 8px;color:var(--dim)}
+body.splash-open :is(#topbar,#systems,#dock,#map,#dmg,#toasts){visibility:hidden}
+
+/* ---------- missions (v0.8.2) */
+#obj{position:absolute;top:calc(112px + var(--st));left:50%;transform:translateX(-50%);display:flex;gap:10px;align-items:center;padding:6px 14px;white-space:nowrap}
+#obj i{font-style:normal;color:var(--mag);display:inline-block}
+#result{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);padding:20px;text-align:center;background:var(--glass-strong);pointer-events:auto;z-index:5}
+#result>i{font:normal 32px var(--ui);color:var(--amber)}#result div{display:flex;gap:8px}
+#result button{padding:10px 14px;border-radius:10px;border:1px solid var(--line-2);background:transparent}
+#obj[hidden],#result[hidden],body.splash-open #obj,#obj i[hidden]{display:none}
+.pause-list small{display:block;font-size:11px;opacity:.8}.pause-list button:disabled{opacity:.45}
+
+/* ---------- control picture (v0.8.2) */
+.guide{display:flex;gap:16px;justify-content:center;align-items:flex-end;margin:10px 0}
+.guide figure{margin:0;display:grid;gap:3px;justify-items:center}.guide figure div{display:flex;gap:3px}
+.guide kbd{min-width:26px;height:26px;padding:0 6px;display:grid;place-items:center;border:1px solid var(--line-2);border-radius:6px;font:12px var(--num)}
+.guide kbd.lit{background:var(--cyan);color:var(--ink);font-weight:700}
+.guide figcaption{font-size:11px;color:var(--dim)}
+#coach .guide{margin:6px 0 0}
+#coach:has(.guide){flex-wrap:wrap;justify-content:center;border-radius:14px}
+#coach:has(.guide) .guide{flex-basis:100%;order:3;margin:4px 0 0;gap:10px}
+#coach .guide kbd{min-width:20px;height:20px;font-size:11px;background:transparent;color:var(--txt);border:1px solid var(--line-2)}
+#coach .guide kbd.lit{background:var(--cyan);color:var(--ink)}
+#coach .guide figcaption{display:none}
+body:not(.coarse) #obj{top:auto;bottom:calc(14px + var(--sb))}

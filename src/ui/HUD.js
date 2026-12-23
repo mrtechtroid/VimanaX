@@ -24,6 +24,7 @@ const TEMPLATE = `
   <div id="flapNote"></div>
   <div class="row"><label>Gear</label><div class="lamps"><i></i><i></i><i></i></div><b id="gearTxt" class="num"></b></div>
   <div id="chips"></div>
+  <button id="sysMore" type="button"></button>
 </div>
 <canvas id="pfd"></canvas><div id="dock"><div id="strip" class="glass"></div><div id="alerts"></div><button id="prompt" class="glass" type="button" hidden><kbd>E</kbd><span></span></button><div id="footInfo" class="glass" hidden></div><div id="guide" hidden></div></div>`;
 const cap = s => s[0].toUpperCase() + s.slice(1);
@@ -48,13 +49,11 @@ export class HUD {
     this.flapMode.onclick = () => e.bus.emit('action', 'flapsAuto'); $('#prompt').onclick = () => e.bus.emit('action', 'interact'); $('#camBtn').onclick = () => e.bus.emit('action', 'camera'); $('#menuBtn').onclick = () => e.bus.emit('action', 'menu');
     $('#alerts').onclick = ev => { const b = ev.target.closest('[data-act]'); if (b) e.bus.emit('action', b.dataset.act); }; // actionable alerts (reset after a crash)
     e.bus.on('hud:message', m => this.toast(m));
-    e.bus.on('aircraft:touchdown', ({ ac, sink }) => { // landing quality, so a good landing is rewarded and a rough one explained
-      if (ac !== e.aircraft.player) return; const [vl, vk] = UNITS[e.settings.get('units')].vs, q = sink < 0.8 ? 'Smooth touchdown' : sink < 1.8 ? 'Good touchdown' : sink < ac.def.flight.crashSink * 0.75 ? 'Firm touchdown' : 'Hard touchdown';
-      this.toast(`${q}: ${(sink * vk).toFixed(vk > 10 ? 0 : 1)} ${vl}`);
-    });
     e.bus.on('aircraft:impact', ({ ac, speed, part, kind }) => { if (ac === e.aircraft.player && part === 'gear' && kind === 'ground') this.toast(`Hard landing: ${speed.toFixed(1)} m/s sink`); }); // other impacts are announced by DamageSystem
     root.insertAdjacentHTML('beforeend', DMG_PANEL); this.dmgEl = root.querySelector('#dmg'); this.dmgParts = [...this.dmgEl.querySelectorAll('[data-z]')];
     e.bus.on('action', a => { if (a === 'hud') { this.mode = (this.mode + 1) % 3; document.body.classList.toggle('hud-min', this.mode === 1); document.body.classList.toggle('hud-off', this.mode === 2); this.toast(['HUD: full', 'HUD: minimal', 'HUD: hidden. The corner button still opens the menu'][this.mode]); } });
+    const more = $('#sysMore'), detail = on => { document.body.classList.toggle('hud-detail', on); more.textContent = on ? 'Less detail' : 'More detail'; more.setAttribute('aria-expanded', on); };
+    detail(!!e.settings.get('hudDetail')); more.onclick = () => { const on = !e.settings.get('hudDetail'); e.settings.set('hudDetail', on, true); detail(on); more.blur(); };
     const compact = matchMedia('(max-width:900px),(max-height:520px)'), apply = () => { document.body.classList.toggle('compact', compact.matches || document.body.classList.contains('coarse')); this.pfd.fit(); };
     addEventListener('resize', apply); setTimeout(apply, 0); apply();
   }

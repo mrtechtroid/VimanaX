@@ -1,3 +1,4 @@
+import { controlGuide } from './ControlGuide.js';
 import { flapSpeeds } from '../aircraft/FlapLogic.js';
 import { effectiveMap } from '../input/KeyboardInput.js';
 import { pretty } from './Rebind.js';
@@ -10,7 +11,7 @@ export class Coach {
   reset() { this.flew = false; this.cruiseT = 0; this.cruiseDone = false; }
   init(e) {
     this.e = e; const dock = document.getElementById('dock'), el = this.el = document.createElement('div');
-    el.id = 'coach'; el.className = 'glass'; el.hidden = true; el.setAttribute('role', 'status'); el.innerHTML = '<span></span><button class="x" type="button" aria-label="Hide flight tips">\u00d7</button>';
+    el.id = 'coach'; el.className = 'glass'; el.hidden = true; el.setAttribute('role', 'status'); el.innerHTML = '<span></span><button class="x" type="button" aria-label="Skip flight tips">Skip</button>';
     dock.appendChild(el); this.txt = el.firstChild;
     el.querySelector('.x').onclick = () => { e.settings.set('coach', false, true); e.bus.emit('hud:message', 'Flight tips off. Turn them back on in Menu, Controls'); };
     e.bus.on('aircraft:spawn', () => { this.reset(); this.show(null); });
@@ -33,17 +34,20 @@ export class Coach {
   text(id) {
     const m = effectiveMap(this.e.settings.get('bindings')), k = a => { const c = Object.keys(m).find(x => m[x] === a); return `<kbd>${c ? pretty(c) : '?'}</kbd>`; };
     const touch = document.body.classList.contains('coarse');
+    const kc = c => `<kbd>${pretty(c)}</kbd>`;
     const T = {
-      power: touch ? 'Drag the <b>Power</b> slider up to start rolling' : 'Hold <kbd>Z</kbd> to add power and start rolling',
-      fullpower: touch ? 'Full power for takeoff. Steer with the rudder buttons' : 'Full power for takeoff. Steer with <kbd>Q</kbd> <kbd>E</kbd>',
-      rotate: touch ? 'Pull the pad down gently to take off' : 'Pull back gently with <kbd>S</kbd> to take off',
+      power: touch ? 'Drag the <b>Power</b> slider up to start rolling' : `Hold ${kc('KeyZ')} to add power and start rolling`,
+      fullpower: touch ? 'Full power for takeoff. Steer with the rudder buttons' : `Full power for takeoff. Steer with ${kc('KeyQ')} ${kc('KeyE')}`,
+      rotate: touch ? 'Pull the pad down gently to take off' : `Pull back gently with ${kc('KeyS')} to take off`,
       gearUp: touch ? 'Climbing. Tap <b>Gear</b> to raise it' : `Climbing. Raise the gear with ${k('gear')}`,
       explore: touch ? 'Tap <b>More</b> for autopilot and map, <b>View</b> for cameras' : `${k('autopilot')} autopilot, ${k('camera')} camera, ${k('map')} map`,
       gearDown: touch ? 'Landing? Tap <b>Gear</b> to lower it' : `Landing? Lower the gear with ${k('gear')}`,
       flare: 'Ease the nose up and bring the power down to touch down softly',
       rollout: touch ? 'Hold <b>Brake</b> to slow down' : 'Hold <kbd>Space</kbd> to brake',
     };
-    return T[id];
+    if (this.e.missions?.m?.id !== 'takeoff' || touch) return T[id];
+    const lit = { power: ['KeyZ'], fullpower: ['KeyZ'], rotate: ['KeyS'], rollout: ['Space'] }[id] || [];
+    return T[id] + controlGuide(false, lit);
   }
   show(id) { if (id === this.cur) return; this.cur = id; this.t = 0; this.el.hidden = !id; if (id) this.txt.innerHTML = this.text(id); }
   update(dt) {

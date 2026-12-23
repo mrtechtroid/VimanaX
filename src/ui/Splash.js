@@ -1,3 +1,5 @@
+import { controlGuide } from './ControlGuide.js';
+import { isPortal } from '../config/platform.js';
 import { effectiveMap } from '../input/KeyboardInput.js';
 import { pretty } from './Rebind.js';
 
@@ -42,22 +44,27 @@ export class Splash {
   render() {
     const e = this.e, S = e.settings, p = e.aircraft.player, B = document.body.classList, coarse = B.contains('coarse');
     const ap = e.world.cfg.airports.find(a => a.id === p.airport) || e.world.cfg.airports[0], map = effectiveMap(S.get('bindings')), key = a => { const c = Object.keys(map).find(k => map[k] === a); return c ? pretty(c) : '-'; };
-    const rows = coarse ? [['Left pad', 'Pitch and roll. Pull down to climb.'], ['Right slider', 'Engine power'], ['\u25c0 \u25b6', 'Rudder and nose wheel'], ['Drag view', 'Look around, pinch to zoom']]
-      : [['W S', 'Pitch'], ['A D', 'Roll'], ['Q E', 'Rudder'], ['Z X', 'Throttle'], ['Space', 'Brake'], [key('gear'), 'Landing gear'], [key('camera'), 'Camera'], ['Esc', 'Menu']];
     const [name] = p.def.name.split(' (');
     $('spReady').innerHTML = `<div class="sp-where"><b>${name}</b><span>${ap.name}, runway ${rwy(ap.heading)} (${ap.length} m)</span></div>
-      <ul class="sp-keys">${rows.map(([k, d]) => `<li><kbd>${k}</kbd><span>${d}</span></li>`).join('')}</ul>
-      <div class="sp-act"><button class="sp-go" id="spGo" type="button">Fly</button><button class="sp-alt" id="spAc" type="button">Choose aircraft</button></div>
-      <p class="sp-note">${coarse ? 'Hold the phone sideways. Tilt steering and control layout are in the menu.' : `Take off with full power, then pull back gently. Press ${key('help')} any time for every key.`}</p>`;
-    $('spGo').onclick = () => this.go(); $('spAc').onclick = () => { e.menu.show('aircraft'); e.menu.toggle(true); };
+      ${controlGuide(coarse)}
+      <div class="sp-act"><button class="sp-go" id="spGo" type="button">Play<small>Missions</small></button><button class="sp-go" id="spFree" type="button">Free flight<small>Your aircraft, your sky</small></button><button class="sp-alt" id="spSet" type="button">Settings</button></div>
+      <p class="sp-note">${coarse ? 'Hold the phone sideways. Tilt steering and control layout are in the menu.' : `Press ${key('help')} for every key.`}</p>`;
+    const open = tab => { e.menu.show(tab); e.menu.toggle(true); };
+    $('spGo').onclick = () => { if (Object.keys(S.get('missionStars') || {}).length) return open('missions'); S.set('coach', true, true); e.missions.start('takeoff'); this.go(); }; $('spFree').onclick = () => open('aircraft'); $('spSet').onclick = () => open('controls');
   }
   go() {
     if (!this.open) return; this.open = false; const e = this.e, S = e.settings, B = document.body.classList, coarse = B.contains('coarse');
     B.remove('splash-open'); if (!e.menu?.isOpen) B.remove('menu-open'); e.hold('start', false); e.bus.emit('audio:unlock');
-    this.el.classList.add('leaving'); setTimeout(() => this.el.remove(), 600); S.set('introSeen', true, true);
-    if (coarse && S.get('fullscreenOnStart')) this.fullscreen();
+    this.el.classList.add('leaving'); this.hideTimer = setTimeout(() => { this.el.hidden = true; }, 600); S.set('introSeen', true, true);
+    if (coarse && !isPortal() && S.get('fullscreenOnStart')) this.fullscreen();
     if (S.get('keepAwake')) this.keepAwake();
     if (coarse) setTimeout(() => e.bus.emit('hud:message', 'Drag the view to look around. Pinch to zoom.'), 700);
+  }
+  /** Return to the title screen: aircraft back on the runway, sim held until the player picks a mode. */
+  show() {
+    if (!this.el?.isConnected) return;
+    this.e.missions.stop(); this.e.bus.emit('action', 'reset'); clearTimeout(this.hideTimer); this.open = true; this.el.hidden = false; this.el.classList.remove('leaving');
+    document.body.classList.add('splash-open', 'menu-open'); this.e.hold('start'); this.render(); $('spGo')?.focus({ preventScroll: true });
   }
   async fullscreen() {
     try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); } catch { /* iOS Safari has no element fullscreen */ }

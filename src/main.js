@@ -26,11 +26,15 @@ import { Autopilot } from './systems/Autopilot.js';
 import { Traffic } from './systems/Traffic.js';
 import { CabinSystem } from './systems/CabinSystem.js';
 import { Splash, bootStep, bootProgress, bootYield } from './ui/Splash.js';
+import { FlightReport } from './ui/FlightReport.js';
+import { MissionSystem } from './missions/MissionSystem.js';
+import { loadLayout } from './input/layout.js';
 import { Coach } from './ui/Coach.js';
 
 // Composition root: swap/add modules here. Update order = registration order.
 // Boot is staged: the start screen (static markup in index.html) is painted and ticked off between the heavy steps, so the page never sits on black.
 const engine = new Engine(document.getElementById('view'));
+loadLayout();
 bootStep('engine'); await bootYield();
 const settings = new Settings();
 engine
@@ -68,7 +72,9 @@ engine
   .use('audio', new AudioSystem())
   .use('hud', new HUD())
   .use('coach', new Coach())
-  .use('menu', new Menu());
+  .use('menu', new Menu())
+  .use('report', new FlightReport())
+  .use('missions', new MissionSystem());
 
 engine.aircraft.player = engine.aircraft.spawn('light-prop', 0, 'main');
 engine.use('splash', new Splash()); // last: reads the spawned aircraft, then holds the sim until the player presses Fly
