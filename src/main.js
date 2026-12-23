@@ -23,6 +23,8 @@ import { MapUI } from './ui/MapUI.js';
 import { HUD } from './ui/HUD.js';
 import { Menu } from './ui/Menu.js';
 import { Autopilot } from './systems/Autopilot.js';
+import { Traffic } from './systems/Traffic.js';
+import { CabinSystem } from './systems/CabinSystem.js';
 import { Splash, bootStep, bootProgress, bootYield } from './ui/Splash.js';
 import { Coach } from './ui/Coach.js';
 
@@ -48,6 +50,7 @@ bootStep('sky'); await bootYield();
 engine.use('clouds', new Clouds());
 bootStep('aircraft'); await bootYield();
 engine
+  .use('traffic', new Traffic())
   .use('cargo', new CargoSystem())
   .use('walk', new WalkSystem())
   .use('autopilot', new Autopilot())
@@ -55,7 +58,8 @@ engine
   .use('aircraft', new AircraftManager(new FlightModel(), aircraftRegistry))
   .use('collision', new CollisionSystem()) // airframe vs terrain, water and every solid (after the physics step)
   .use('fx', new Effects())
-  .use('damage', new DamageSystem());
+  .use('damage', new DamageSystem())
+  .use('cabin', new CabinSystem());
 bootStep('ui'); await bootYield();
 engine
   .use('cameras', new CameraManager())

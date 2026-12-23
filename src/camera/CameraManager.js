@@ -135,7 +135,7 @@ export class CameraManager {
   /** First / third person view of the walking pilot. */
   footCamera(dt) { // inside a hull the orbit camera would sit outside the walls, so cabins are always first-person
     const e = this.e, w = e.walk, cam = e.camera, eye = w.eye(_a);
-    if (!w.third || w.inside) { cam.position.copy(eye); cam.quaternion.setFromEuler(_e.set(w.pitch, w.yaw, 0)); }
+    if (!w.third || w.inside) { cam.position.copy(eye); cam.quaternion.setFromEuler(_e.set(w.pitch, w.yaw, 0)); if (w.carried) cam.quaternion.premultiply(w.carried.quat); } // riding in flight: the view is relative to the cabin
     else { _f.set(-Math.sin(w.yaw) * Math.cos(w.pitch), Math.sin(w.pitch), -Math.cos(w.yaw) * Math.cos(w.pitch)); _b.copy(w.pos).setY(w.pos.y + 1.5); cam.position.copy(_b).addScaledVector(_f, -this.footDist).add(_m2.set(0, 0.35, 0)); cam.position.y = Math.max(cam.position.y, e.world.groundHeight(cam.position.x, cam.position.z) + 0.4); cam.up.copy(UP); cam.lookAt(_b); }
     this.shake(dt, { bump: 0 }, 0);
   }

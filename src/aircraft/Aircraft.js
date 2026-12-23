@@ -42,7 +42,7 @@ export class Aircraft {
     else if (P.elevator) P.elevator.rotation.x = -c.pitch * 0.5;
     P.rudder.rotation.y = c.yaw * 0.5;
     for (const m of P.flaps) m.rotation.x = this.flapPos * 0.7;
-    for (const g of P.gear) { const r = g.userData.retract; if (r) { g.rotation[r.axis] = r.angle * (1 - this.gearPos); g.visible = true; } else g.scale.y = Math.max(0.001, this.gearPos); }
+    for (const g of P.gear) { const r = g.userData.retract; if (r) { g.rotation[r.axis] = r.angle * (1 - this.gearPos); g.visible = !r.hide || this.gearPos > 0.015; } else g.scale.y = Math.max(0.001, this.gearPos); }
     const spin = (4 + this.rpm * 62) * dt; for (const p of P.props) p.rotation.z += spin; // props wind down with the engine, not with the lever
     const blur = Math.min(0.28, Math.max(0, this.rpm - 0.12) * 0.55 + 0.02 * (this.rpm > 0.02));
     for (const b of P.propBlur) b.material.opacity = blur;

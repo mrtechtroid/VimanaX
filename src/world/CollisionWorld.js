@@ -28,7 +28,7 @@ export class CollisionWorld {
         y0: it.pos.y, y1: it.pos.y + (veh ? 2 : 1.4), mass: it.mass });
     }
     const w = e.walk;
-    if (w && w.mode === 'foot') b.push({ owner: w, type: 'walker', pos: w.pos, quat: null, vel: w.vel, r: 0.32, y0: w.pos.y, y1: w.pos.y + 1.8, mass: 80 });
+    if (w && w.mode === 'foot' && !w.carried) b.push({ owner: w, type: 'walker', pos: w.pos, quat: null, vel: w.vel, r: 0.32, y0: w.pos.y, y1: w.pos.y + 1.8, mass: 80 });
   }
 
   /** Test a point with radius against dynamic bodies. `skip` owner is ignored. out = {nx,ny,nz,pen,body}. */

@@ -23,6 +23,27 @@ function hingedPiece(geo, A, B, axis) {
 }
 
 /**
+ * One retractable gear leg with its wheels, hinged at (p.x, p.y0, p.z) in aircraft space. Shared by the procedural airframes and by glTF
+ * jets whose models ship without any gear. p: { x, y0, z, dx, dz, leg, oleo, twin, tireW, r (wheel radius), fairing, retract: { axis, angle, hide } }.
+ * Aircraft.animate() rotates the group by retract.angle * (1 - gearPos); `hide` makes it vanish once fully stowed behind closed doors.
+ */
+export function gearUnit(p, gearHeight, wheelRadius, { metal, dark, tire, skin }) {
+  const wr = p.r ?? wheelRadius, gr = new THREE.Group(); gr.position.set(p.x, p.y0, p.z);
+  const wc = new THREE.Vector3(p.dx ?? 0, -(gearHeight + p.y0) + wr, p.dz ?? 0), top = new THREE.Vector3(0, 0, 0), leg = p.leg ?? 0.04;
+  gr.add(cyl(top, wc, leg, metal)); if (p.oleo) gr.add(cyl(top, top.clone().lerp(wc, 0.45), leg * 1.5, dark));
+  if (p.brace) gr.add(cyl(top.clone().lerp(wc, 0.5), new THREE.Vector3(p.brace.x ?? 0, 0, p.brace.z ?? 0), leg * 0.5, dark, 6)); // drag/side brace up into the bay
+  const tw = p.tireW ?? wr * 0.75;
+  for (const off of p.twin ? [-1, 1] : [0]) {
+    const wh = new THREE.Mesh(new THREE.CylinderGeometry(wr, wr, tw, 20), tire); wh.rotation.z = Math.PI / 2; wh.position.copy(wc).add(new THREE.Vector3(off * tw * 0.6, 0, 0)); gr.add(wh);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(wr * 0.55, wr * 0.55, tw * 1.03, 14), metal); hub.rotation.z = Math.PI / 2; hub.position.copy(wh.position); gr.add(hub);
+  }
+  if (p.fairing) { const fm = new THREE.Mesh(new THREE.SphereGeometry(wr * 1.1, 14, 10), skin); fm.scale.set(0.3, 0.85, 1.25); fm.position.copy(wc).add(new THREE.Vector3(0, 0.02, 0)); gr.add(fm); }
+  gr.userData.retract = p.retract ?? { axis: 'z', angle: p.x < 0 ? 1.5 : -1.5 };
+  gr.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  return gr;
+}
+
+/**
  * Procedural airframe from a spec (see definitions). Public contract: group.userData.parts =
  *  { aileronL, aileronR, elevator, elevators[], rudder, wings[2], tail, ramp, flaps[], gear[], props[], propBlur[], strobes[], nav[], doors[] , rampAngles, interior }
  * Wings / tail / ramp are separate groups (the damage system detaches them). Any builder (or a glTF loader) that fills `parts` works.
@@ -101,16 +122,7 @@ export function buildAirframe(s, l) {
 
   // ---- landing gear (rotates up into the airframe) ----------------------------------------------------------------------
   const wr = s.wheelRadius;
-  for (const p of s.gear) {
-    const gr = new THREE.Group(); gr.position.set(p.x, p.y0, p.z); const wc = new THREE.Vector3(p.dx ?? 0, -(s.gearHeight + p.y0) + wr, p.dz ?? 0), top = new THREE.Vector3(0, 0, 0);
-    gr.add(cyl(top, wc, p.leg ?? 0.04, metal)); if (p.oleo) gr.add(cyl(top, top.clone().lerp(wc, 0.45), (p.leg ?? 0.04) * 1.5, dark));
-    for (const off of p.twin ? [-1, 1] : [0]) {
-      const wh = new THREE.Mesh(new THREE.CylinderGeometry(wr, wr, p.tireW ?? wr * 0.75, 20), tire); wh.rotation.z = Math.PI / 2; wh.position.copy(wc).add(new THREE.Vector3(off * (p.tireW ?? wr * 0.75) * 0.6, 0, 0)); gr.add(wh);
-      const hub = new THREE.Mesh(new THREE.CylinderGeometry(wr * 0.55, wr * 0.55, (p.tireW ?? wr * 0.75) * 1.03, 14), metal); hub.rotation.z = Math.PI / 2; hub.position.copy(wh.position); gr.add(hub);
-    }
-    if (p.fairing) { const fm = new THREE.Mesh(new THREE.SphereGeometry(wr * 1.1, 14, 10), skin); fm.scale.set(0.3, 0.85, 1.25); fm.position.copy(wc).add(new THREE.Vector3(0, 0.02, 0)); gr.add(fm); }
-    gr.userData.retract = p.retract ?? { axis: 'z', angle: p.x < 0 ? 1.5 : -1.5 }; g.add(gr); P.gear.push(gr);
-  }
+  for (const p of s.gear) { const gr = gearUnit(p, s.gearHeight, wr, { metal, dark, tire, skin }); g.add(gr); P.gear.push(gr); }
   for (const d of s.details ?? []) d(g, { paint, accent, dark, metal, glass, emis, P });
   g.traverse(o => { if (o.isMesh) { const m = Array.isArray(o.material) ? o.material[0] : o.material; o.castShadow = !m.transparent; o.receiveShadow = !m.transparent; } });
   g.userData.parts = P; return g;

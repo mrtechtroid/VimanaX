@@ -69,7 +69,8 @@ export function skinAircraft(ac, e) {
     const inst = e.assets.instance(spec.id); if (!inst) return false;
     const { root, parts } = rigModel(inst.scene, spec), m = ac.mesh, keep = m.userData.cockpit?.group;
     for (const ch of m.children) if (ch !== keep && !ch.userData.keepSkinned) ch.visible = false;
-    m.add(root); Object.assign(m.userData.parts, parts); ac._skinned = true; ac.skin = root; e.bus.emit('aircraft:skinned', ac); return true;
+    const kept = (m.userData.parts.gear || []).filter(x => x.userData.keepSkinned); // gear the model lacks is built procedurally and survives the skin swap
+    m.add(root); Object.assign(m.userData.parts, parts); m.userData.parts.gear = [...kept, ...(parts.gear || [])]; ac._skinned = true; ac.skin = root; e.bus.emit('aircraft:skinned', ac); return true;
   };
   if (apply()) return;
   e.assets.load(spec.id);

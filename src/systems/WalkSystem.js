@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { deckY, rampEnd } from '../aircraft/Deck.js';
 import { disposeTree } from '../aircraft/Aircraft.js';
 const UP = new THREE.Vector3(0, 1, 0), EYE = 1.65, R = 0.32, _a = new THREE.Vector3(), _b = new THREE.Vector3(), _q = new THREE.Quaternion(), _iq = new THREE.Quaternion();
-const clamp = THREE.MathUtils.clamp;
+const clamp = THREE.MathUtils.clamp, CABIN_MIN_AGL = 400; // metres above the wheels below which you cannot leave the seat in flight
 
 function fallbackAvatar() {
   const g = new THREE.Group(), skin = new THREE.MeshStandardMaterial({ color: 0xd9a77e, roughness: 0.8 }), cloth = new THREE.MeshStandardMaterial({ color: 0x3f5a7a, roughness: 0.9 }), dark = new THREE.MeshStandardMaterial({ color: 0x23262b, roughness: 0.9 });
@@ -20,6 +20,7 @@ function fallbackAvatar() {
 export class WalkSystem {
   constructor() {
     this.mode = 'aircraft'; this.seat = 'pilot'; this.pos = new THREE.Vector3(); this.yaw = 0; this.pitch = 0; this.vy = 0; this.speed = 0; this.inside = null; this.third = false; this.prompt = null; this.keys = new Set(); this.vel = new THREE.Vector3();
+    this.carried = null; this.local = new THREE.Vector3(); // carried: the aircraft the walker rides in flight, `local` = position in its frame
     this.quat = new THREE.Quaternion(); this.surface = 'hard'; this.stepT = 0; this.alwaysUpdate = true; this.t = 0; this.closeTimer = null;
   }
   get focus() { const e = this.e; if (this.mode === 'vehicle' && e.cargo.driven) return e.cargo.driven; if (this.mode === 'foot') return this; return e.aircraft.player; }
@@ -39,7 +40,7 @@ export class WalkSystem {
     this.mixer = new THREE.AnimationMixer(m); this.acts = {}; for (const c of inst.animations) if (['Idle', 'Walk', 'Run'].includes(c.name)) { const a = this.mixer.clipAction(c); a.play(); a.setEffectiveWeight(c.name === 'Idle' ? 1 : 0); this.acts[c.name] = a; }
   }
   reset() {
-    this.mode = 'aircraft'; this.seat = 'pilot'; this.inside = null; this.avatar.visible = false; this.prompt = null;
+    this.carried = null; this.mode = 'aircraft'; this.seat = 'pilot'; this.inside = null; this.avatar.visible = false; this.prompt = null;
     this.vy = 0; this.speed = 0; this.vel.set(0, 0, 0); this.stepT = 0; this.pitch = 0; this.third = false; this.closeTimer = null; this.onGround = true;
     if (this.e.cargo) this.e.cargo.driven = null;
   }
@@ -57,13 +58,32 @@ export class WalkSystem {
   aircraftYaw(ac) { _a.set(0, 0, -1).applyQuaternion(ac.quat); return Math.atan2(-_a.x, -_a.z); }
   standUp() {
     const e = this.e, ac = e.aircraft.player; if (!ac || ac.destroyed) return;
-    if (!ac.onGround || ac.vel.length() > 4) return this.say('Stop the aircraft on the ground first');
+    const flying = !ac.onGround, why = flying ? this.flightStandBlock(ac) : ac.vel.length() > 4 ? 'Stop the aircraft on the ground first' : null; if (why) return this.say(why);
     const doors = ac.mesh.userData.parts.doors, seatDoor = doors.find(d => d.enter === this.seat) || doors[0], yaw = this.aircraftYaw(ac);
-    ac.controls.throttle = 0; e.input.state.throttle = 0;
-    if (ac.def.interior) { const s = ac.def.cockpit.seats[this.seat === 'pilot' ? 0 : 1]; _a.set(s.x, 0, s.z + 0.75).applyQuaternion(ac.quat).add(ac.pos); this.standAt(_a.x, _a.z, ac.pos.y + ac.def.interior.floorY, yaw, ac); this.say('Left the seat - E near a door to get out'); }
+    if (!flying) { ac.controls.throttle = 0; e.input.state.throttle = 0; }
+    if (flying) { this.carry(ac); this.say('Left the seat - the autopilot is flying. E near the seat to sit again'); }
+    else if (ac.def.interior) { const s = ac.def.cockpit.seats[this.seat === 'pilot' ? 0 : 1]; _a.set(s.x, 0, s.z + 0.75).applyQuaternion(ac.quat).add(ac.pos); this.standAt(_a.x, _a.z, ac.pos.y + ac.def.interior.floorY, yaw, ac); this.say('Left the seat - E near a door to get out'); }
     else { if (seatDoor) { seatDoor.target = 1; this.doorWorld(ac, seatDoor.at); this.standAt(_a.x, _a.z, e.world.groundHeight(_a.x, _a.z), yaw + (seatDoor.side > 0 ? -Math.PI / 2 : Math.PI / 2)); } this.say('Door open. E near the door to climb back in, 6 to close it'); }
   }
-  sit(seat) { const ac = this.e.aircraft.player; this.mode = 'aircraft'; this.seat = seat; this.inside = null; this.avatar.visible = false; this.e.cameras?.set(seat === 'copilot' ? 'copilot' : 'cockpit'); this.say(seat === 'copilot' ? 'Co-pilot seat' : 'Pilot seat'); if (this.e.settings.get('autoDoors')) this.closeTimer = 1.8; }
+  /** Why the pilot may not leave the seat in flight (null = may). */
+  flightStandBlock(ac) {
+    if (!ac.def.interior) return 'No walkable cabin: stay in the seat';
+    if (!this.e.autopilot?.on) return 'Engage the autopilot (8) before leaving the seat';
+    if (this.e.world.groundHeight(ac.pos.x, ac.pos.z) + ac.def.flight.gearHeight + CABIN_MIN_AGL > ac.pos.y) return 'Too low to leave the seat';
+    return null;
+  }
+  /** Start riding the aircraft: from now on the walker lives in its frame (CabinSystem moves it after the physics step). */
+  carry(ac) {
+    const s = ac.def.cockpit.seats[this.seat === 'pilot' ? 0 : 1];
+    this.carried = ac; this.inside = ac; this.mode = 'foot'; this.local.set(s.x, ac.def.interior.floorY, s.z + 0.75); this.yaw = 0; this.pitch = 0; this.vel.set(0, 0, 0); this.speed = 0; this.avatar.visible = false; this.third = false; this.onGround = true; this.syncCarried();
+  }
+  syncCarried() { const ac = this.carried; this.pos.copy(this.local).applyQuaternion(ac.quat).add(ac.pos); this.quat.copy(ac.quat); }
+  /** The aircraft touched down (or broke) with the walker aboard: continue in world coordinates. */
+  release(ac) { _a.copy(this.local).applyQuaternion(ac.quat).add(ac.pos); this.pos.copy(_a); this.yaw += this.aircraftYaw(ac); this.pitch = 0; this.carried = null; this.vy = 0; this.vel.set(0, 0, 0); this.onGround = true; }
+  /** Safety: put the pilot back in the seat (autopilot dropped out, or time to land). */
+  seatNow(msg) { this.carried = null; this.sit(this.seat); this.say(msg); }
+  get worldYaw() { return this.carried ? this.yaw + this.aircraftYaw(this.carried) : this.yaw; }
+  sit(seat) { const ac = this.e.aircraft.player; this.carried = null; if (this.e.autopilot?.on) this.e.autopilot.last = this.e.input.state.throttle; this.mode = 'aircraft'; this.seat = seat; this.inside = null; this.avatar.visible = false; this.e.cameras?.set(seat === 'copilot' ? 'copilot' : 'cockpit'); this.say(seat === 'copilot' ? 'Co-pilot seat' : 'Pilot seat'); if (this.e.settings.get('autoDoors')) this.closeTimer = 1.8; }
   enterVehicle(v) {
     const ac = this.e.aircraft.player;
     if (v.state === 'bay' && ac) { ac.bay = ac.bay.filter(i => i !== v); v.state = 'ground'; v.onDeck = ac; v.yaw = this.aircraftYaw(ac); v.speed = 0; v.warned = false; this.e.cargo.slot(ac); this.e.cargo.weigh(ac); } // drive it out of the bay
@@ -78,7 +98,7 @@ export class WalkSystem {
     const ac = this.e.aircraft.player; if (!ac) return; let d = null;
     if (this.mode === 'aircraft') d = ac.mesh.userData.parts.doors.find(x => x.enter === this.seat) || ac.mesh.userData.parts.doors[0];
     else if (this.mode === 'foot') d = this.nearestDoor(ac, 3.2);
-    if (!d) return this.say('No door within reach'); d.target = d.target ? 0 : 1; this.say(`${d.label} ${d.target ? 'opened' : 'closed'}`); this.e.bus.emit('sfx', d.target ? 'door_open' : 'door_close');
+    if (!d) return this.say('No door within reach'); if (ac.controls && !ac.onGround) return this.say('Doors stay shut in flight'); d.target = d.target ? 0 : 1; this.say(`${d.label} ${d.target ? 'opened' : 'closed'}`); this.e.bus.emit('sfx', d.target ? 'door_open' : 'door_close');
   }
   nearestDoor(ac, r) {
     let best = null, bd = r; for (const d of ac.mesh.userData.parts.doors) { const dd = this.mode === 'foot' && this.inside === ac ? this.localDist(ac, d.in ?? d.at) : this.worldDist(ac, d.at); if (dd < bd) { bd = dd; best = d; } } return best;
@@ -107,6 +127,7 @@ export class WalkSystem {
       for (const d of doors) { const dd = this.worldDist(ac, d.at); if (dd < 2 && !d.enter && !d.in) out.push({ d: dd, text: d.target ? `Close ${d.label.toLowerCase()}` : `Open ${d.label.toLowerCase()}`, run: () => { d.target = d.target ? 0 : 1; e.bus.emit('sfx', d.target ? 'door_open' : 'door_close'); } }); else if (dd < 2) out.push({ d: dd, text: d.pos < 0.9 ? `Open ${d.label.toLowerCase()}` : d.enter ? `Climb in (${d.enter === 'pilot' ? 'pilot' : 'co-pilot'} seat)` : `Board ${ac.def.name.split(' (')[0]}`, run: () => this.useDoor(ac, d) }); }
       const v = e.cargo.nearVehicle(this.pos, 3.4); if (v) out.push({ d: 1.5, text: `Drive ${v.name}`, run: () => this.enterVehicle(v) });
     }
+    if (this.carried) for (let i = out.length - 1; i >= 0; i--) if (/^(Exit via|Drive)|^(Open|Close) (?!cargo ramp)/.test(out[i].text)) out.splice(i, 1); // no doors or vehicles at altitude
     out.sort((a, b) => a.d - b.d); return out[0] || null;
   }
   useDoor(ac, d) {
@@ -120,6 +141,7 @@ export class WalkSystem {
     this.t += dt; const ac = e.aircraft.player;
     if (this.closeTimer != null && (this.closeTimer -= dt) <= 0) { this.closeTimer = null; ac?.mesh.userData.parts.doors.forEach(d => { if (d.enter === this.seat || d.enter === 'pilot') d.target = 0; }); }
     if (this.mode !== 'foot') { this.prompt = null; this.updateAvatar(dt); if (this.mode === 'aircraft' && ac) this.quat.copy(ac.quat); return; }
+    if (this.carried) return; // CabinSystem moves a walker riding in flight, after the physics step
     if (e.paused) return;
     const s = e.input.state, g = (navigator.getGamepads?.() || []).find(p => p && p.connected !== false), sprint = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || !!this.touchSprint;
     if (g && Math.abs(g.axes[2]) > 0.15) this.look(-g.axes[2] * dt * 2.2, 0);
@@ -162,5 +184,5 @@ export class WalkSystem {
     else this.fb.userData.swing(this.t, this.speed);
   }
   /** Camera pose for on-foot views (CameraManager). */
-  eye(out) { const h = this.inside?.def.interior?.height; return out.set(this.pos.x, this.pos.y + (h ? Math.min(EYE, h - 0.2) : EYE), this.pos.z); } // low cabins (business jet) make you stoop instead of poking your head through the roof
+  eye(out) { if (this.carried) { const ac = this.carried; return out.set(this.local.x, this.local.y + Math.min(EYE, ac.def.interior.height - 0.2), this.local.z).applyQuaternion(ac.quat).add(ac.pos); } const h = this.inside?.def.interior?.height; return out.set(this.pos.x, this.pos.y + (h ? Math.min(EYE, h - 0.2) : EYE), this.pos.z); } // low cabins (business jet) make you stoop instead of poking your head through the roof
 }

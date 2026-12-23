@@ -22,7 +22,12 @@ export class PlayerController {
   stepFlaps(p, d) { this.manual(); const c = p.controls; c.flapIndex = Math.max(0, Math.min(p.def.flaps.length - 1, c.flapIndex + d)); this.e.bus.emit('hud:message', `Flaps ${c.flapIndex}`); }
   update(dt) {
     const p = this.e.aircraft.player, s = this.e.input.state; if (!p) return;
-    const seated = this.e.walk.mode === 'aircraft';
+    const w = this.e.walk, seated = w.mode === 'aircraft';
+    if (w.carried === p && !this.e.cargo.driven) { // out of the seat in flight: the autopilot flies, the stick stays centred and the throttle where it was
+      const ap = this.e.autopilot, hold = { pitch: 0, roll: 0, yaw: 0, throttle: ap?.last ?? s.throttle, brake: 0 };
+      p.controls.flapAuto = this.e.settings.get('autoFlaps'); updateFlaps(p, dt, this.e.world, m => this.e.bus.emit('hud:message', m));
+      Object.assign(p.controls, hold); ap?.apply(p, hold, dt); return;
+    }
     if (!seated || this.e.cargo.driven) return void Object.assign(p.controls, { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 1, spoiler: p.controls.spoiler, reverse: false }); // parked: pilot is out of the seat
     p.controls.flapAuto = this.e.settings.get('autoFlaps'); updateFlaps(p, dt, this.e.world, m => this.e.bus.emit('hud:message', m));
     Object.assign(p.controls, { pitch: s.pitch, roll: s.roll, yaw: s.yaw, throttle: s.throttle, brake: s.brake });

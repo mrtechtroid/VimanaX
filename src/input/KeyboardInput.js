@@ -2,7 +2,7 @@ export const DEFAULT_MAP = { KeyG: 'gear', KeyF: 'flapsDown', KeyV: 'flapsUp', K
   KeyC: 'camera', KeyT: 'time', KeyU: 'units', KeyH: 'help', Tab: 'nextAircraft', KeyN: 'nextLivery',
   BracketRight: 'windUp', BracketLeft: 'windDown', KeyY: 'windTurn', KeyM: 'weather', Backspace: 'reset',
   KeyI: 'ramp', KeyK: 'cargo', Enter: 'interact', Digit6: 'door', Digit7: 'turbulence', KeyJ: 'jato', KeyB: 'autobrake', KeyP: 'map', Digit0: 'mute', Digit1: 'tilt', Digit2: 'clearRoute', Digit3: 'fullscreen',
-  Digit4: 'flapsAuto', Digit5: 'cameraReset', Digit9: 'hud', Digit8: 'autopilot', Escape: 'menu' };
+  Digit4: 'flapsAuto', Digit5: 'cameraReset', Digit9: 'hud', Digit8: 'autopilot', Backslash: 'approach', Escape: 'menu' };
 /** Actions the player may rebind, with menu labels. Movement axes and Esc stay fixed. */
 export const REBINDABLE = { gear: 'Landing gear', flapsDown: 'Flaps down', flapsUp: 'Flaps up', flapsAuto: 'Auto flaps', spoiler: 'Spoilers', reverse: 'Reverse thrust', lights: 'Lights', autobrake: 'Autobrake', autopilot: 'Autopilot', jato: 'JATO', camera: 'Cycle camera', cameraReset: 'Reset camera', map: 'Map', interact: 'Enter / exit seat', door: 'Doors', ramp: 'Cargo ramp', cargo: 'Cargo', nextAircraft: 'Next aircraft', nextLivery: 'Next livery', time: 'Time of day', weather: 'Weather', reset: 'Reset flight', mute: 'Mute' };
 /** Default map with player overrides ({action: code}) applied. */

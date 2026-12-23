@@ -139,7 +139,7 @@ export class HUD {
     // prompt / on-foot + vehicle readouts
     const pr = walk.prompt, pEl = this.$('#prompt'); pEl.hidden = !pr; if (pr) this.write(pEl.querySelector('span'), 'text', pr.text, 'prompt');
     const fi = this.$('#footInfo'); fi.hidden = seatedView;
-    if (mode === 'foot') { const fh = (Math.atan2(-Math.sin(walk.yaw), Math.cos(walk.yaw)) * 180 / Math.PI + 360) % 360; this.set('footInfo', `On foot <b>${String(Math.round(fh)).padStart(3, '0')}\u00b0</b><span>${Math.round(walk.speed * 3.6)} km/h</span>${walk.inside ? '<span>Aboard</span>' : `<span>${walk.surface === 'hard' ? 'Hard ground' : walk.surface[0].toUpperCase() + walk.surface.slice(1)}</span>`}`, 'innerHTML'); }
+    if (mode === 'foot') { const fh = (Math.atan2(-Math.sin(walk.worldYaw), Math.cos(walk.worldYaw)) * 180 / Math.PI + 360) % 360; this.set('footInfo', `On foot <b>${String(Math.round(fh)).padStart(3, '0')}\u00b0</b><span>${Math.round(walk.speed * 3.6)} km/h</span>${walk.carried ? `<span>Aboard, FL${String(Math.round(e.aircraft.player.pos.y * 3.281 / 100)).padStart(3, '0')}</span>` : walk.inside ? '<span>Aboard</span>' : `<span>${walk.surface === 'hard' ? 'Hard ground' : walk.surface[0].toUpperCase() + walk.surface.slice(1)}</span>`}`, 'innerHTML'); }
     else if (mode === 'vehicle' && e.cargo.driven) { const v = e.cargo.driven, sf = e.world.surfaceAt(v.pos.x, v.pos.z); this.set('footInfo', `${v.name} <b>${Math.round(Math.abs(v.speed) * U.speed[1])} ${U.speed[0]}</b><span>${sf.label}</span>`, 'innerHTML'); }
     // PFD
     const vs = a.vel.y, vsv = vs * vk;
