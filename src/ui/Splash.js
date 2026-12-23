@@ -7,20 +7,24 @@ const $ = id => document.getElementById(id);
 const STEPS = ['engine', 'world', 'sky', 'aircraft', 'ui'];
 
 /** Boot progress. Plain DOM so it works before the engine exists: main.js calls bootStep() between the heavy construction steps. */
+/** Move the loading bar and the gauge needle together (percent). */
+function setProgress(p) {
+  const bar = $('spBar'); if (bar) bar.style.width = Math.round(p) + '%';
+  $('spGauge')?.style.setProperty('--p', Math.round(p));
+}
 export function bootStep(id) {
   const root = $('splash'), i = STEPS.indexOf(id); if (!root || i < 0) return;
   root.querySelectorAll('[data-step]').forEach(li => { const j = STEPS.indexOf(li.dataset.step); li.dataset.state = j < i ? 'done' : j === i ? 'active' : 'todo'; });
-  const bar = $('spBar'); if (bar) bar.style.width = Math.round(6 + i / STEPS.length * 94) + '%';
+  setProgress(6 + i / STEPS.length * 94);
 }
 /** Fine-grained progress while the terrain heightfield is generated (0..1 within the current step). */
 export function bootProgress(step, f) {
-  const bar = $('spBar'); if (!bar) return;
-  const i = STEPS.indexOf(step); if (i < 0) return;
-  bar.style.width = Math.round(6 + (i + f) / STEPS.length * 94) + '%';
+    const i = STEPS.indexOf(step); if (i < 0) return;
+  setProgress(6 + (i + f) / STEPS.length * 94);
 }
 export function bootDone() {
   const root = $('splash'); if (!root) return; root.querySelectorAll('[data-step]').forEach(li => { li.dataset.state = 'done'; });
-  const bar = $('spBar'); if (bar) bar.style.width = '100%';
+  setProgress(100);
 }
 /** Let the browser paint the splash between boot steps. Falls back to a timer so it can never hang (headless, background tab). */
 export const bootYield = () => new Promise(r => { let done = false; const f = () => { if (!done) { done = true; r(); } }; try { requestAnimationFrame(() => setTimeout(f, 0)); } catch { /* no rAF */ } setTimeout(f, 60); });

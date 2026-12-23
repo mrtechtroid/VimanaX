@@ -307,3 +307,5 @@
 **Menus:** title screen with equal Play / Free flight, pause screen, aircraft difficulty notes, seed under Advanced, `Menu.js` split into `src/ui/menu/`.
 **Missions:** five data-driven missions (`src/missions/`), stars, saved progress, unlocks, objective arrow. Airdrop mission not built.
 **Onboarding:** control picture on the title screen and in the first mission (current key lit), Skip button on tips, key labels follow the keyboard layout (`src/input/layout.js`).
+
+**Look:** cockpit theme (`css/cockpit.css`), gauge and preflight checklist on the loading screen.

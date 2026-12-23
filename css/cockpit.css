@@ -1,0 +1,51 @@
+/* Cockpit theme: instrument-panel plates, placard lettering, taxiway signs, push-button switches. Layout stays in style.css. */
+:root{
+  --glass:rgba(34,39,41,.9);--glass-strong:#262c2f;--line:#4a5254;--line-2:#737c7b;
+  --txt:#f0ead8;--dim:#aeb3a6;--cyan:#7fdcff;--amber:#ffa12e;--ink:#14181a;
+  --sign:#f6c417;--lamp:#63f08a;
+  --metal:linear-gradient(178deg,#343b3e,#24292c 55%,#1f2426);
+  --screw:radial-gradient(circle at 40% 35%,#cfd4d1,#5d6564 55%,#0f1213 62%,transparent 70%);
+}
+/* plates with four screws */
+.glass,#splash .sp-card,.sheet{background-color:var(--glass-strong);border:2px solid #111415;border-radius:8px;box-shadow:inset 0 1px 0 #687072,inset 0 -2px 0 #15181a,0 10px 30px rgba(0,0,0,.45);-webkit-backdrop-filter:none;backdrop-filter:none}
+#splash .sp-card,.sheet,#crashCard,#result{position:relative;background-image:var(--screw),var(--screw),var(--screw),var(--screw),var(--metal);background-repeat:no-repeat;background-size:9px 9px,9px 9px,9px 9px,9px 9px,100% 100%;background-position:8px 8px,calc(100% - 8px) 8px,8px calc(100% - 8px),calc(100% - 8px) calc(100% - 8px),0 0}
+#crashCard,#result{position:absolute}
+#crashCard{border-color:var(--amber)}
+/* title: taxiway sign + gauge */
+.sp-mark{display:inline-block;background:var(--sign);color:var(--ink);padding:6px 14px;border-radius:4px;box-shadow:inset 0 0 0 2px var(--sign),inset 0 0 0 4px var(--ink);font-size:36px;letter-spacing:.06em}
+.gauge{--p:6;position:relative;width:150px;height:150px;margin:18px auto 0;border-radius:50%;border:7px solid #111415;background:radial-gradient(circle,#0c0f10 0 57%,transparent 58%),repeating-conic-gradient(from 225deg,var(--txt) 0 1.2deg,#0c0f10 1.2deg 27deg);box-shadow:0 0 0 2px #687072}
+.gauge i{position:absolute;left:calc(50% - 2px);bottom:50%;width:4px;height:54px;background:var(--amber);border-radius:2px;transform-origin:50% 100%;transform:rotate(calc(var(--p) * 2.7deg - 135deg));transition:transform .35s}
+.gauge::after{content:"";position:absolute;inset:0;margin:auto;width:16px;height:16px;border-radius:50%;background:#9aa19e}
+.gauge span{position:absolute;bottom:34px;width:100%;text-align:center;font:11px var(--num);color:var(--dim)}
+/* preflight checklist: item ..... status */
+.sp-steps li{font-family:var(--num);font-size:12px}
+.sp-steps li::before,.sp-steps li[data-state]::before{content:"";order:2;flex:1;height:0;width:auto;border:0;border-bottom:2px dotted var(--line-2);border-radius:0;background:none}
+.sp-steps li::after{content:"standby";order:3;color:var(--dim)}
+.sp-steps li[data-state=active]::after{content:"checking";color:var(--amber)}
+.sp-steps li[data-state=done]::after{content:"checked";color:var(--lamp)}
+.sp-steps li{justify-content:space-between}
+.sp-bar{display:none}
+.sp-where{border-style:dashed}
+/* push-button switches */
+#splash .sp-go,#splash .sp-alt,.pause-list button,#crashCard button,#result button,.rail .go,#camBtn,#menuBtn{border:2px solid #101314!important;border-radius:5px;background:linear-gradient(#4a5356,#2c3235)!important;color:var(--txt)!important;box-shadow:inset 0 1px 0 #7b8486,0 3px 0 #101314;font-weight:700}
+:is(#splash .sp-go,.pause-list button,#crashCard button,#result button,.rail .go):active{transform:translateY(2px);box-shadow:inset 0 1px 0 #7b8486,0 1px 0 #101314}
+#splash .sp-go{position:relative;padding-top:14px;text-transform:uppercase;letter-spacing:.04em}
+#splash .sp-go::before{content:"";position:absolute;top:6px;left:30%;right:30%;height:4px;border-radius:2px;background:var(--lamp);box-shadow:0 0 8px var(--lamp)}
+#splash .sp-go small{text-transform:none;letter-spacing:0;color:var(--dim)}
+.pause-list button{text-align:left;padding:8px 16px}
+.pause-list button:first-child,#crashCard button:first-child{border-color:var(--lamp)!important}
+/* menu: placard tabs, taxiway headings, data plates */
+.rail{background:#1b1f21;border-right:3px solid #0f1213}
+.rail .tab{border-radius:3px;font-family:var(--num);text-transform:uppercase;font-size:12px}
+.rail .tab[aria-selected=true]{background:var(--sign);color:var(--ink)}
+.mbody h2{display:inline-block;background:var(--sign);color:var(--ink);padding:3px 12px;border-radius:3px;text-transform:uppercase;letter-spacing:.05em;font-size:16px;margin-bottom:12px}
+.mbody h3{border-bottom:1px dashed var(--line-2);padding-bottom:4px}
+.card{border-radius:5px;background:#1d2224}
+.card.sel{border-color:var(--lamp);background:#1f2a25}
+.sp-keys kbd,.guide kbd{background:linear-gradient(#3d4548,#262b2e);color:var(--txt);border-radius:4px;box-shadow:0 2px 0 #101314}
+#obj,#coach:has(.guide){border-radius:6px}
+#landCard i,#result>i{color:var(--sign)}
+@media (max-height:520px){.gauge{width:110px;height:110px;border-width:5px;margin-top:10px}.gauge i{height:39px}.gauge span{bottom:14px}}
+@media (max-width:620px){.gauge{display:none}.sp-bar{display:block}}
+.sp-where{border-left:0;border-right:0}
+#splash.ready .gauge span{visibility:hidden}
